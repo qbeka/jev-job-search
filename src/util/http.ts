@@ -65,6 +65,27 @@ export async function getJson<T = unknown>(url: string, opts: GetOptions = {}): 
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight. Rejections are returned, not thrown. */
+/**
+ * A gate that lets at most n tasks run at once; the rest wait their turn in the order they asked.
+ * Lets one item go through steps with different limits (fetch, then rate) without waiting for the whole batch.
+ */
+export function limiter(n: number): <R>(fn: () => Promise<R>) => Promise<R> {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async (fn) => {
+    if (active < n) active++;
+    else await new Promise<void>((resume) => waiting.push(resume));
+    try {
+      return await fn();
+    } finally {
+      // The slot goes straight to the next in line, so a newcomer can never slip in and make it n + 1.
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
 export async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
