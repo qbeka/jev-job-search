@@ -18,6 +18,8 @@ export type Wants = {
   relocate: boolean;
   /** Areas of engineering in the person's order. Empty means no preference. */
   areas: string[];
+  /** Employers the person does not want, as companyKey() gives them. */
+  avoid?: string[];
 };
 
 export function wantsOf(profile: Pick<Profile, "preferences">): Wants {
@@ -30,7 +32,19 @@ export function wantsOf(profile: Pick<Profile, "preferences">): Wants {
     remote: p.remote,
     relocate: p.willingToRelocate === "yes",
     areas: (p.engineeringAreas ?? []).map((s) => s.trim()).filter(Boolean),
+    avoid: (p.avoidCompanies ?? []).map(companyKey).filter(Boolean),
   };
+}
+
+/** A company's name reduced to what tells it apart: "Acme, Inc." and "ACME" are the same employer. */
+export function companyKey(name: string): string {
+  return name.toLowerCase().replace(/&/g, "and").replace(/\b(inc|llc|ltd|corp|corporation|co|company|technologies|labs)\b\.?/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+/** Why a job is out because the person said they don't want this employer, or null. */
+export function avoidedCompany(company: string, w: Wants): string | null {
+  const key = companyKey(company);
+  return key && w.avoid?.includes(key) ? "a company you chose to skip" : null;
 }
 
 const INTERN_TITLE = /\b(intern|interns|internship|co-?op|work term|summer analyst|summer associate|placement student)\b/i;

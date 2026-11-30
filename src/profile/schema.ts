@@ -136,6 +136,8 @@ export const ProfileSchema = z.object({
     roleTypes: z.array(z.enum(["internship", "new_grad", "part_time"])).optional(),
     /** Areas of engineering the person prefers, in order. Left out means no preference. */
     engineeringAreas: z.array(z.string()).optional(),
+    /** Employers the person does not want, by name. Their jobs are skipped before anything is rated. */
+    avoidCompanies: z.array(z.string()).optional(),
     howDidYouHear: z.string(),
     /** What to do when a form requires references. "skip" logs and moves on. */
     references: z.enum(["skip"]),
