@@ -21,7 +21,7 @@ const NOT_RERATED: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s 
 /** Jobs kept in the queue when their posting is gone from every list: sent, unconfirmed, or waiting on the person or a run. */
 const CARRIED_OVER: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s !== "skipped" && s !== "failed");
 import { rateJob, type FitResult } from "./jobs/rate.js";
-import { levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
+import { avoidedCompany, levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
 import { shortlist } from "./jobs/shortlist.js";
 import { loadRows, saveRows, upsertEntry } from "./log/csv.js";
 import { usStatus, type Profile } from "./profile/schema.js";
@@ -237,7 +237,7 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   // An account board counts when the person has an account there or allowed one, even if today's limit of new accounts is used up.
   const withAccount = (url: string) => (capabilityFor(url)?.verdict ?? "no") !== "no";
   for (const job of all) {
-    const reason = preFilter(job, now, (url) => isWalled(url, learned), us, opts.maxAgeDays, withAccount) ?? levelRefusedByTitle(job.title, wants);
+    const reason = avoidedCompany(job.company, wants) ?? preFilter(job, now, (url) => isWalled(url, learned), us, opts.maxAgeDays, withAccount) ?? levelRefusedByTitle(job.title, wants);
     if (reason) decided.push({ job, fit: null, reason });
     else kept.push(job);
   }

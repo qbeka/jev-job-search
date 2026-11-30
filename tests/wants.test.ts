@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitQuestions, scoreFromAnswers } from "../src/jobs/rate.js";
 import type { Job } from "../src/jobs/normalize.js";
-import { inPlaces, levelRefusedByTitle, placeMultiplier, wantsOf, type Wants } from "../src/jobs/wants.js";
+import { avoidedCompany, inPlaces, levelRefusedByTitle, placeMultiplier, wantsOf, type Wants } from "../src/jobs/wants.js";
 import { locationTier } from "../src/jobs/hardFilters.js";
 import { LOCATION_MULTIPLIER, PLACE_MULTIPLIER } from "../src/config.js";
 import type { Answer } from "../src/jev/types.js";
@@ -121,5 +121,13 @@ describe("scoreFromAnswers with what the person asked for", () => {
     expect(at(0).score).toBeLessThan(at(4).score * 0.6);
     expect(at(0).reasons).toContain("outside the areas you picked");
     expect(at(2).reasons).not.toContain("outside the areas you picked");
+  });
+  it("skips employers the person chose to avoid, however the name is written", () => {
+    const wa = wantsOf({ preferences: { avoidCompanies: ["Acme, Inc.", "Big & Co"] } as never });
+    expect(avoidedCompany("ACME", wa)).toBe("a company you chose to skip");
+    expect(avoidedCompany("Acme Inc", wa)).toBe("a company you chose to skip");
+    expect(avoidedCompany("Big and Co", wa)).toBe("a company you chose to skip");
+    expect(avoidedCompany("Acmeworks", wa)).toBeNull();
+    expect(avoidedCompany("Acme", wantsOf({ preferences: {} as never }))).toBeNull();
   });
 });
