@@ -37,8 +37,9 @@ export const ProfileSchema = z.object({
     countryCode: z.string().length(2),
   }),
   links: z.object({
-    linkedin: z.string().url(),
-    github: z.string().url(),
+    // Not everyone has these. Missing is fine; a form that asks gets nothing rather than a made-up link.
+    linkedin: z.string().url().optional(),
+    github: z.string().url().optional(),
     website: z.string().url().optional(),
     portfolio: z.string().url().optional(),
   }),
