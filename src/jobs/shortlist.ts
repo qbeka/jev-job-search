@@ -1,0 +1,39 @@
+/**
+ * Which postings a search sends to JEV first. Every rating is a model call, so when there are more than the cap, the
+ * most promising go now and the rest wait for a later search. Promise is worked out from what the posting already
+ * says, with no model call: the place (as the person ranked places), how fresh it is, and the areas they named.
+ */
+import { DISCOVER } from "../config.js";
+import { ageDays, type Job } from "./normalize.js";
+import { locationTier } from "./hardFilters.js";
+import { placeMultiplier, type Wants } from "./wants.js";
+
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2);
+
+/** Between 0 and 1: how likely the posting is to be one the person wants, before anyone reads it. */
+export function promise(job: Job, w: Wants, now = new Date()): number {
+  const place = placeMultiplier(job, locationTier(job.locations), w);
+  const age = ageDays(job, now);
+  const fresh = 1 - Math.min(1, (age ?? DISCOVER.maxAgeDays / 2) / DISCOVER.maxAgeDays);
+  const text = new Set(words(`${job.title} ${job.category ?? ""}`));
+  const area = w.areas.some((a) => words(a).some((x) => text.has(x))) ? 1 : 0;
+  return 0.6 * Math.min(1, place) + 0.3 * fresh + 0.1 * area;
+}
+
+/**
+ * The postings to rate now, most promising first, and the ones left for later. Postings for which \`free\` is true
+ * (rated before, so their answers are cached) go now without counting against the cap. A cap of 0 takes them all.
+ */
+export function shortlist(jobs: Job[], w: Wants, cap: number, now = new Date(), free: (j: Job) => boolean = () => false): { now: Job[]; later: Job[] } {
+  if (!cap || jobs.length <= cap) return { now: jobs, later: [] };
+  const ranked = jobs.map((j, i) => ({ j, i, p: promise(j, w, now) })).sort((a, b) => b.p - a.p || a.i - b.i);
+  const picked: Job[] = [];
+  const later: Job[] = [];
+  let counted = 0;
+  for (const { j } of ranked) {
+    if (free(j)) picked.push(j);
+    else if (counted < cap) { picked.push(j); counted++; }
+    else later.push(j);
+  }
+  return { now: picked, later };
+}

@@ -22,6 +22,7 @@ const NOT_RERATED: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s 
 const CARRIED_OVER: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s !== "skipped" && s !== "failed");
 import { rateJob, type FitResult } from "./jobs/rate.js";
 import { levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
+import { shortlist } from "./jobs/shortlist.js";
 import { loadRows, saveRows, upsertEntry } from "./log/csv.js";
 import { usStatus, type Profile } from "./profile/schema.js";
 import type { Answer } from "./jev/types.js";
@@ -97,7 +98,7 @@ export function promoteClosest(decided: Decided[], alreadyQueued: boolean): numb
 export function topReasons(decided: Decided[], n = 3): { reason: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const d of decided) {
-    if (d.fit?.decision === "apply") continue;
+    if (d.fit?.decision === "apply" || d.reason === DISCOVER.laterReason) continue;
     const r = d.reason ?? d.fit?.skipReason ?? (d.fit?.decision === "below_threshold" ? "below threshold" : null);
     if (!r) continue;
     const g = reasonGroup(r);
@@ -251,7 +252,11 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
     }
     return true;
   });
-  const limited = typeof opts.limit === "number" ? toRate.slice(0, opts.limit) : toRate;
+  // Over the cap, the most promising go to JEV now and the rest wait for a later search; ones rated before are free.
+  const cap = typeof opts.limit === "number" ? opts.limit : DISCOVER.maxRated;
+  const { now: limited, later } = shortlist(toRate, wants, cap, now, (j) => Boolean(prevById.get(j.id)?.fit));
+  for (const job of later) decided.push({ job, fit: null, reason: DISCOVER.laterReason });
+  if (later.length) log(`[discover] rating the ${limited.length} most promising now; ${later.length} wait for a later search`);
   // Each posting is rated the moment its description is in, so rating runs alongside the fetching
   // instead of waiting for the slowest page of the whole batch.
   log(`[discover] fetching ${limited.length} descriptions`);
