@@ -16,6 +16,12 @@ describe("walled careers sites", () => {
     expect(isWalled("https://careers.example.com/jobs/1", [])).toBe(false);
     expect(isWalled("not a url", [])).toBe(false);
   });
+  it("knows Y Combinator and UKG ask for an account before the form", () => {
+    expect(isWalled("https://www.ycombinator.com/companies/acme/jobs/abc-software-engineer-intern", [])).toBe(true);
+    expect(isWalled("https://www.workatastartup.com/jobs/123", [])).toBe(true);
+    expect(isWalled("https://recruiting.ultipro.com/ACM1000/JobBoard/x/OpportunityDetail?opportunityId=1", [])).toBe(true);
+    expect(isWalled("https://jobs.ashbyhq.com/acme/1", [])).toBe(false);
+  });
   it("remembers a site an apply run found behind a sign-in, once", () => {
     expect(known()).toEqual([]);
     rememberWalledHost("https://careers.example.com/jobs/1?x=1", notes);
