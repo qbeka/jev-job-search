@@ -149,6 +149,14 @@ export const DISCOVER = {
   fetchConcurrency: envCount("JEV_FETCH_CONCURRENCY", 8, 1, 32),
   /** Concurrency for JEV rating calls (JEV_RATE_CONCURRENCY; mind the provider's rate limit). */
   rateConcurrency: envCount("JEV_RATE_CONCURRENCY", 6, 1, 32),
+  /**
+   * The most new postings one search sends to JEV (JEV_MAX_RATED; 0 rates them all). The most promising go first, by
+   * place, freshness and the areas the person named; the rest wait for a later search. Each rating is a model call,
+   * so this caps what a search costs and how long it takes.
+   */
+  maxRated: envCount("JEV_MAX_RATED", 0, 0, 10_000),
+  /** What a posting left for a later search says, so it is never mistaken for a reason it was turned down. */
+  laterReason: "left for a later search",
   /** Fetch timeout for job pages and ATS APIs. */
   fetchTimeoutMs: 15_000,
   /** How many jobs to surface in the queue per run. */
