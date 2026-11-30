@@ -30,6 +30,13 @@ describe("which postings a search rates first", () => {
     expect(later.map((j) => j.id)).toEqual(["b"]);
   });
 
+  it("knows the usual spellings of an area", () => {
+    const ml: Wants = { ...wants, areas: ["Machine learning"] };
+    const back: Wants = { ...wants, areas: ["Back end"] };
+    expect(promise(job("m", ["Toronto, ON"], daysAgo(1), "ML Engineer Intern"), ml, now)).toBeGreaterThan(promise(job("n", ["Toronto, ON"], daysAgo(1), "Frontend Engineer Intern"), ml, now));
+    expect(promise(job("b", ["Toronto, ON"], daysAgo(1), "Software Engineer Intern, Backend"), back, now)).toBeGreaterThan(promise(job("f", ["Toronto, ON"], daysAgo(1), "Software Engineer Intern, iOS"), back, now));
+  });
+
   it("takes everything with no cap or under it", () => {
     const jobs = [job("a", ["Toronto, ON"], null), job("b", ["Austin, TX"], null)];
     expect(shortlist(jobs, wants, 0, now).now).toHaveLength(2);
