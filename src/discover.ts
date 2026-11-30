@@ -141,17 +141,19 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
   if (opts.boards !== false) {
     const boards = boardsFromJobs(jobs);
     log(`[sources] polling ${boards.length} company boards`);
-    const results = await mapLimit(boards, DISCOVER.fetchConcurrency, (b: Board) =>
-      b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company)
-      : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company)
-      : fetchAshbyBoard(b.slug, b.company),
-    );
+    // Each board's postings are filtered the moment they arrive, so only the early-career ones stay in memory.
+    // Holding every board's full list (descriptions and all) until the last one returned needed over 500 MB.
+    const results = await mapLimit(boards, DISCOVER.fetchConcurrency, async (b: Board) => {
+      const all = await (b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company)
+        : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company)
+        : fetchAshbyBoard(b.slug, b.company));
+      return all.filter((j) => isEarlyCareerTitle(j.title, opts.gradYear));
+    });
     let fromBoards = 0;
     results.forEach((r) => {
       if (!r.ok) return;
-      const early = r.value.filter((j) => isEarlyCareerTitle(j.title, opts.gradYear));
-      fromBoards += early.length;
-      jobs.push(...early);
+      fromBoards += r.value.length;
+      jobs.push(...r.value);
     });
     log(`[sources] boards contributed ${fromBoards} early-career postings`);
   }
