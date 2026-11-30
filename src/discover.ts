@@ -34,7 +34,7 @@ import { fetchReadmeSources } from "./sources/githubReadme.js";
 import { fetchSimplify } from "./sources/simplify.js";
 import { fetchJobsWithPay } from "./sources/jobswithpay.js";
 import { importSheet } from "./sources/sheetImport.js";
-import { mapLimit } from "./util/http.js";
+import { limiter, mapLimit } from "./util/http.js";
 
 export const EARLY_CAREER_TITLE = /\b(intern|internship|co-?op|new grad|new graduate|early career|early-career|entry[- ]level|junior|graduate|university|student|campus|associate software|software engineer i\b|engineer i\b|swe i\b)\b/i;
 
@@ -252,15 +252,19 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
     return true;
   });
   const limited = typeof opts.limit === "number" ? toRate.slice(0, opts.limit) : toRate;
+  // Each posting is rated the moment its description is in, so rating runs alongside the fetching
+  // instead of waiting for the slowest page of the whole batch.
   log(`[discover] fetching ${limited.length} descriptions`);
-  const described = await mapLimit(limited, DISCOVER.fetchConcurrency, (j) => describe(j));
-  const ready = described.map((r, i) => (r.ok ? r.value : (limited[i] as Job)));
-
-  log(`[discover] rating ${ready.length} with JEV`);
+  log(`[discover] rating ${limited.length} with JEV`);
   let done = 0;
   const ratings = CACHE.ratings ? new KeyedCache<Record<string, Answer>>(PATHS.ratings) : undefined;
-  const rated = await mapLimit(ready, DISCOVER.rateConcurrency, async (j) => {
-    const fit = await rateJob(jev, j, profile, now, ratings);
+  const fetchSlot = limiter(DISCOVER.fetchConcurrency);
+  const rateSlot = limiter(DISCOVER.rateConcurrency);
+  const ready: Job[] = [...limited];
+  const rated = await mapLimit(limited, Math.max(1, limited.length), async (j, i) => {
+    const job = await fetchSlot(() => describe(j)).catch(() => j);
+    ready[i] = job;
+    const fit = await rateSlot(() => rateJob(jev, job, profile, now, ratings));
     done++;
     if (done % 25 === 0) log(`[discover] rated ${done}/${ready.length} (spend $${jev.usage.costUsd.toFixed(4)})`);
     return fit;
