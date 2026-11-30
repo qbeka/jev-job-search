@@ -193,15 +193,18 @@ export function scoreFromAnswers(job: Job, answers: Record<string, Answer>, now 
     const total = Object.values(FIT_WEIGHTS).reduce((a, b) => a + b, 0);
     base = (base + WANTS.areaWeight * areaMatch) / (total + WANTS.areaWeight);
   }
+  // A role plainly outside every area the person named ranks well below the ones inside them.
+  const offArea = Boolean(wants.areas.length && area && scoreToUnit(area.score, LEVELS5.length) <= WANTS.areaMismatchAt);
   const age = ageDays(job, now);
   const recency = age === null ? 0.85 : 1 - (1 - RECENCY_FLOOR) * Math.min(1, age / DISCOVER.maxAgeDays);
   // The candidate may still apply, so a graduation window that excludes them lowers the rank instead of dropping the job.
   const gradExcluded = n("graduation_excluded") > 0.7;
-  const scoreValue = Math.round(base * placeMultiplier(job, tier, wants) * recency * (gradExcluded ? GRADUATION_MISMATCH_MULTIPLIER : 1) * 1000) / 1000;
+  const scoreValue = Math.round(base * placeMultiplier(job, tier, wants) * recency * (gradExcluded ? GRADUATION_MISMATCH_MULTIPLIER : 1) * (offArea ? WANTS.areaMismatchMultiplier : 1) * 1000) / 1000;
 
   if (c("work_auth").choice === "us_sponsors" && !us.authorized) reasons.push("US role, sponsorship offered");
   if (c("work_auth").choice === "unclear" && tier === "us" && !us.authorized) reasons.push("US role, sponsorship not stated");
   if (gradExcluded) reasons.push("asks for a different graduation date");
+  if (offArea) reasons.push("outside the areas you picked");
   if (n("returning_student_required") > 0.6) reasons.push("may require returning to school after the term");
   if (n("interview_practical") > 0.6) reasons.push("practical interview process");
   reasons.push(`stack ${LEVELS5[Math.round(s("stack_match").score)] ?? ""}`.toLowerCase());

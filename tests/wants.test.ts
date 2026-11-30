@@ -114,4 +114,12 @@ describe("scoreFromAnswers with what the person asked for", () => {
     expect(fitQuestions({ education: edu, preferences: { engineeringAreas: ["Machine learning"] } as never })).toHaveProperty("area_match");
     expect(fitQuestions({ education: edu })).not.toHaveProperty("area_match");
   });
+  it("ranks a role outside every area the person picked well below one inside them, and says why", () => {
+    const grad = answers({ level: { choice: "new_grad" }, term: { choice: "new_grad" } });
+    const ml = w({ areas: ["Machine learning"] });
+    const at = (score: number) => scoreFromAnswers(job(), { ...grad, area_match: { type: "score", score, legend: {}, probabilities: {}, confidence: 0.9 } as Answer }, now, us, ml);
+    expect(at(0).score).toBeLessThan(at(4).score * 0.6);
+    expect(at(0).reasons).toContain("outside the areas you picked");
+    expect(at(2).reasons).not.toContain("outside the areas you picked");
+  });
 });

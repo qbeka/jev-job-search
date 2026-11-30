@@ -242,7 +242,12 @@ export const PLACE_MULTIPLIER = {
 
 /** What the person asked for, in the fit score: weight of the area match when they named areas, and the level fit of the kind of job they did not ask for. */
 export const WANTS = {
-  areaWeight: 0.15,
+  /** How much the areas the person named count, beside the other fit weights. People notice a wrong area first. */
+  areaWeight: 0.4,
+  /** A role clearly outside every area they named (rated None or Weak) keeps this share of its score. */
+  areaMismatchMultiplier: 0.65,
+  /** At or under this area match (0 to 1), the role counts as outside the areas they named. */
+  areaMismatchAt: 0.25,
   otherLevelFit: 0.2,
   /** A rated level at or above this confidence that is not a kind the person asked for skips the job. */
   levelSkipConfidence: 0.7,
@@ -724,3 +729,21 @@ export const RUN = {
   writerConcurrency: 3,
   hostGapMs: 1_000,
 } as const;
+
+/**
+ * Words a job title uses for each area people pick, so a search can tell which postings are worth rating first.
+ * Keys are lower case with spaces removed ("Back end" is "backend").
+ */
+export const AREA_WORDS: Record<string, string[]> = {
+  backend: ["backend", "back-end", "back end", "server", "api", "platform", "distributed"],
+  fullstack: ["fullstack", "full-stack", "full stack", "web"],
+  frontend: ["frontend", "front-end", "front end", "ui", "web", "react"],
+  infrastructure: ["infrastructure", "infra", "platform", "devops", "sre", "reliability", "cloud", "systems"],
+  data: ["data", "analytics", "pipeline", "etl"],
+  machinelearning: ["machine learning", "ml", "ai", "deep learning", "llm", "applied scientist"],
+  ai: ["ai", "machine learning", "ml", "llm"],
+  mobile: ["mobile", "ios", "android", "flutter", "react native"],
+  embedded: ["embedded", "firmware", "hardware", "robotics", "systems"],
+  security: ["security", "secure", "appsec", "cyber"],
+  games: ["game", "games", "gameplay", "graphics"],
+};
