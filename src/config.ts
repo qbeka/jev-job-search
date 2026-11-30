@@ -163,15 +163,16 @@ export const DISCOVER = {
   fallbackTop: 10,
   /** ...but never one scoring under this. */
   fallbackMinScore: 0.15,
+  /** Link shorteners some lists put in front of every job. Followed by redirect only, to find the real posting. */
+  shortLinkHosts: ["go.vansh.nyc"],
+  shortLinkTimeoutMs: 5000,
   /**
    * Careers sites known to need an account or a login before the form, by hostname fragment.
    * Jobs there are skipped before rating. Sites the apply run finds walled are remembered in
    * data/cache/walled-hosts.json and skipped the same way next time.
+   * Y Combinator's job pages send you to sign in to Work at a Startup; UKG (UltiPro) asks for an account first.
    */
-  /** Link shorteners some lists put in front of every job. Followed by redirect only, to find the real posting. */
-  shortLinkHosts: ["go.vansh.nyc"],
-  shortLinkTimeoutMs: 5000,
-  accountWalledHosts: ["eightfold.ai", "careers.microsoft.com", "jobs.intuit.com", "jobs.ea.com"],
+  accountWalledHosts: ["eightfold.ai", "careers.microsoft.com", "jobs.intuit.com", "jobs.ea.com", "ycombinator.com", "workatastartup.com", "ultipro.com", "rec.pro.ukg.net"],
   /** Job boards whose forms the page scripts cannot read yet. Their jobs are skipped with that reason. */
   unreadableAts: ["smartrecruiters"],
   /** Sources that are read from GitHub. Each entry names the raw file and its parser. */
