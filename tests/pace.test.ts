@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { limiter, paced, spacer } from "../src/util/pace.js";
 
 const tick = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -31,6 +31,27 @@ describe("limiter", () => {
 });
 
 describe("spacer", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("only schedules a timer while another operation is waiting", async () => {
+    vi.useFakeTimers();
+    const spaced = spacer(1000);
+    const work = vi.fn(async () => "ok");
+
+    await expect(spaced("a.com", work)).resolves.toBe("ok");
+    expect(vi.getTimerCount()).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(400);
+    const next = spaced("a.com", work);
+    await vi.advanceTimersByTimeAsync(599);
+    expect(work).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(next).resolves.toBe("ok");
+    expect(work).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("leaves a pause between two pieces of work for the same site, and none between different sites", async () => {
     vi.useFakeTimers();
     const spaced = spacer(1000);
@@ -44,7 +65,6 @@ describe("spacer", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(started).toContain("a2");
     await all;
-    vi.useRealTimers();
   });
   it("still lets the next one run when the one before it failed", async () => {
     const spaced = spacer(1);

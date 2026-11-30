@@ -20,6 +20,8 @@ changed for a person using the tool and what changed for a contributor.
   list price. `doctor` names the provider in use.
 
 ### Fixed
+- The CLI can exit after it finishes the last application. A cooldown
+  timer starts only when another submission needs to wait.
 - A question about the right to work "in the country you currently reside
   in", or in "your country of residence", is now answered for the country
   in the profile's address. Before, it was answered for the posting's
