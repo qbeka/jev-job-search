@@ -26,11 +26,20 @@ export function limiter(n: number): <T>(work: () => Promise<T>) => Promise<T> {
 
 /** One piece of work at a time per key, with a pause after each before the next for the same key starts. Other keys are not held up. */
 export function spacer(gapMs: number | ((key: string) => number)): <T>(key: string, work: () => Promise<T>) => Promise<T> {
-  const turns = new Map<string, Promise<unknown>>();
+  const turns = new Map<string, Promise<number>>();
   const gap = (key: string) => (typeof gapMs === "number" ? gapMs : gapMs(key));
   return (key, work) => {
-    const run = (turns.get(key) ?? Promise.resolve()).then(work);
-    turns.set(key, run.then(() => sleep(gap(key)), () => sleep(gap(key))));
+    const run = (turns.get(key) ?? Promise.resolve(0)).then(async (readyAt) => {
+      const remaining = Math.ceil(readyAt - performance.now());
+      if (remaining > 0) await sleep(remaining);
+      return work();
+    });
+    // A deadline preserves the gap without a timer keeping the process open after the last operation.
+    const cooldownEndsAt = () => {
+      const duration = gap(key);
+      return performance.now() + duration;
+    };
+    turns.set(key, run.then(cooldownEndsAt, cooldownEndsAt));
     return run;
   };
 }
