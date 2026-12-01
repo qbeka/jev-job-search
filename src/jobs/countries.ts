@@ -1,0 +1,141 @@
+/**
+ * Countries, worldwide: what a posting's locations name, and what a person typed for where they live or may work.
+ * The United States and Canada are told apart by hardFilters (states, provinces, cities); everything else by the
+ * names and cities below. A location this cannot place returns nothing, and nothing is decided from it.
+ */
+import { countryOfLocations } from "./hardFilters.js";
+
+type Country = { code: string; names: string[]; cities: string[] };
+
+/** Canonical name, two-letter code, other names (lower case), and cities that place a posting there. */
+export const COUNTRIES: Record<string, Country> = {
+  "United States": { code: "US", names: ["united states", "united states of america", "usa", "us", "u.s.", "u.s.a.", "america"], cities: [] },
+  Canada: { code: "CA", names: ["canada", "can"], cities: [] },
+  India: { code: "IN", names: ["india", "ind", "indian", "bharat"], cities: ["bengaluru", "bangalore", "hyderabad", "pune", "gurugram", "gurgaon", "noida", "greater noida", "mumbai", "bombay", "navi mumbai", "thane", "chennai", "madras", "new delhi", "delhi", "delhi ncr", "ncr", "kolkata", "calcutta", "ahmedabad", "jaipur", "kochi", "cochin", "coimbatore", "chandigarh", "mohali", "indore", "thiruvananthapuram", "trivandrum", "mysuru", "mysore", "bhubaneswar", "nagpur", "vadodara", "visakhapatnam", "lucknow", "surat", "mangaluru", "mangalore"] },
+  "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["london", "manchester", "edinburgh", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
+  Ireland: { code: "IE", names: ["ireland", "republic of ireland"], cities: ["dublin", "cork", "galway", "limerick"] },
+  Germany: { code: "DE", names: ["germany", "deutschland"], cities: ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf", "leipzig"] },
+  France: { code: "FR", names: ["france"], cities: ["paris", "lyon", "toulouse", "nantes", "lille", "grenoble", "sophia antipolis"] },
+  Netherlands: { code: "NL", names: ["netherlands", "the netherlands", "holland"], cities: ["amsterdam", "rotterdam", "eindhoven", "utrecht", "the hague", "delft"] },
+  Spain: { code: "ES", names: ["spain", "españa", "espana"], cities: ["madrid", "barcelona", "valencia", "seville", "málaga", "malaga"] },
+  Portugal: { code: "PT", names: ["portugal"], cities: ["lisbon", "lisboa", "porto", "braga"] },
+  Poland: { code: "PL", names: ["poland", "polska"], cities: ["warsaw", "warszawa", "kraków", "krakow", "wrocław", "wroclaw", "gdańsk", "gdansk", "poznań", "poznan"] },
+  Sweden: { code: "SE", names: ["sweden", "sverige"], cities: ["stockholm", "gothenburg", "göteborg", "malmö", "malmo"] },
+  Switzerland: { code: "CH", names: ["switzerland", "schweiz", "suisse"], cities: ["zurich", "zürich", "geneva", "genève", "lausanne", "basel"] },
+  Austria: { code: "AT", names: ["austria", "österreich", "osterreich"], cities: ["vienna", "wien", "graz", "linz"] },
+  Italy: { code: "IT", names: ["italy", "italia"], cities: ["milan", "milano", "rome", "roma", "turin", "torino"] },
+  Denmark: { code: "DK", names: ["denmark", "danmark"], cities: ["copenhagen", "aarhus"] },
+  Finland: { code: "FI", names: ["finland", "suomi"], cities: ["helsinki", "espoo", "tampere"] },
+  Norway: { code: "NO", names: ["norway", "norge"], cities: ["oslo", "bergen", "trondheim"] },
+  Belgium: { code: "BE", names: ["belgium", "belgië", "belgique"], cities: ["brussels", "antwerp", "ghent"] },
+  Czechia: { code: "CZ", names: ["czechia", "czech republic"], cities: ["prague", "brno"] },
+  Romania: { code: "RO", names: ["romania"], cities: ["bucharest", "cluj-napoca", "cluj", "iasi", "iași"] },
+  Estonia: { code: "EE", names: ["estonia"], cities: ["tallinn", "tartu"] },
+  Lithuania: { code: "LT", names: ["lithuania"], cities: ["vilnius", "kaunas"] },
+  Greece: { code: "GR", names: ["greece"], cities: ["athens", "thessaloniki"] },
+  Hungary: { code: "HU", names: ["hungary"], cities: ["budapest"] },
+  Serbia: { code: "RS", names: ["serbia"], cities: ["belgrade", "novi sad"] },
+  Montenegro: { code: "ME", names: ["montenegro"], cities: ["podgorica"] },
+  Ukraine: { code: "UA", names: ["ukraine"], cities: ["kyiv", "kiev", "lviv", "kharkiv"] },
+  Türkiye: { code: "TR", names: ["türkiye", "turkiye", "turkey"], cities: ["istanbul", "ankara", "izmir"] },
+  Israel: { code: "IL", names: ["israel"], cities: ["tel aviv", "tel-aviv", "jerusalem", "haifa", "herzliya"] },
+  "United Arab Emirates": { code: "AE", names: ["united arab emirates", "uae", "u.a.e.", "emirates"], cities: ["dubai", "abu dhabi", "sharjah"] },
+  "Saudi Arabia": { code: "SA", names: ["saudi arabia", "ksa"], cities: ["riyadh", "jeddah", "dammam"] },
+  Qatar: { code: "QA", names: ["qatar"], cities: ["doha"] },
+  Egypt: { code: "EG", names: ["egypt"], cities: ["cairo", "alexandria", "giza"] },
+  Nigeria: { code: "NG", names: ["nigeria"], cities: ["lagos", "abuja", "ibadan", "port harcourt"] },
+  Kenya: { code: "KE", names: ["kenya"], cities: ["nairobi", "mombasa"] },
+  Ghana: { code: "GH", names: ["ghana"], cities: ["accra", "kumasi"] },
+  "South Africa": { code: "ZA", names: ["south africa"], cities: ["cape town", "johannesburg", "pretoria", "durban"] },
+  Tunisia: { code: "TN", names: ["tunisia"], cities: ["tunis", "sfax"] },
+  Morocco: { code: "MA", names: ["morocco"], cities: ["casablanca", "rabat", "marrakesh"] },
+  Rwanda: { code: "RW", names: ["rwanda"], cities: ["kigali"] },
+  Pakistan: { code: "PK", names: ["pakistan"], cities: ["karachi", "lahore", "islamabad", "rawalpindi", "faisalabad"] },
+  Bangladesh: { code: "BD", names: ["bangladesh"], cities: ["dhaka", "chittagong"] },
+  "Sri Lanka": { code: "LK", names: ["sri lanka"], cities: ["colombo"] },
+  Nepal: { code: "NP", names: ["nepal"], cities: ["kathmandu"] },
+  Singapore: { code: "SG", names: ["singapore"], cities: ["singapore"] },
+  Malaysia: { code: "MY", names: ["malaysia"], cities: ["kuala lumpur", "penang", "cyberjaya"] },
+  Indonesia: { code: "ID", names: ["indonesia"], cities: ["jakarta", "bandung", "surabaya"] },
+  Philippines: { code: "PH", names: ["philippines"], cities: ["manila", "makati", "cebu", "taguig"] },
+  Vietnam: { code: "VN", names: ["vietnam", "viet nam"], cities: ["ho chi minh city", "ho chi minh", "hanoi", "da nang"] },
+  Thailand: { code: "TH", names: ["thailand"], cities: ["bangkok", "chiang mai"] },
+  Japan: { code: "JP", names: ["japan"], cities: ["tokyo", "osaka", "kyoto", "fukuoka"] },
+  "South Korea": { code: "KR", names: ["south korea", "korea", "republic of korea"], cities: ["seoul", "busan", "pangyo"] },
+  China: { code: "CN", names: ["china", "prc"], cities: ["beijing", "shanghai", "shenzhen", "hangzhou", "guangzhou"] },
+  "Hong Kong": { code: "HK", names: ["hong kong"], cities: ["hong kong"] },
+  Taiwan: { code: "TW", names: ["taiwan"], cities: ["taipei", "hsinchu"] },
+  Australia: { code: "AU", names: ["australia"], cities: ["sydney", "melbourne", "brisbane", "canberra", "adelaide"] },
+  "New Zealand": { code: "NZ", names: ["new zealand", "aotearoa"], cities: ["auckland", "wellington", "christchurch"] },
+  Brazil: { code: "BR", names: ["brazil", "brasil"], cities: ["são paulo", "sao paulo", "rio de janeiro", "belo horizonte", "florianópolis", "florianopolis", "curitiba"] },
+  Mexico: { code: "MX", names: ["mexico", "méxico"], cities: ["mexico city", "ciudad de méxico", "guadalajara", "monterrey"] },
+  Argentina: { code: "AR", names: ["argentina"], cities: ["buenos aires", "córdoba, argentina"] },
+  Colombia: { code: "CO", names: ["colombia"], cities: ["bogotá", "bogota", "medellín", "medellin"] },
+  Chile: { code: "CL", names: ["chile"], cities: ["santiago de chile"] },
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const word = (s: string) => new RegExp(`(^|[^\\p{L}])${escapeRe(s)}([^\\p{L}]|$)`, "iu");
+const MATCHERS = Object.entries(COUNTRIES)
+  .filter(([name]) => name !== "United States" && name !== "Canada")
+  .map(([name, c]) => ({ name, re: [...c.names.filter((n) => n.length > 2), ...c.cities].map(word) }));
+
+/** What a person typed for a country ("india", "IND", "UK", "Österreich"), as its canonical name; unknown text is kept, trimmed. */
+export function normalizeCountry(text: string): string {
+  const t = text.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!t) return "";
+  for (const [name, c] of Object.entries(COUNTRIES)) if (name.toLowerCase() === t || c.names.includes(t) || c.code.toLowerCase() === t) return name;
+  return text.trim();
+}
+
+/** The two-letter code for a country name or alias, or "" when it is not known. */
+export function countryCode(text: string): string {
+  return COUNTRIES[normalizeCountry(text)]?.code ?? "";
+}
+
+/** Every country one location string names: "Bengaluru, India" is India, "London, ON" is Canada. */
+function countriesIn(location: string): string[] {
+  const na = countryOfLocations([location]);
+  if (na) return [na];
+  return MATCHERS.filter((m) => m.re.some((r) => r.test(location))).map((m) => m.name);
+}
+
+/**
+ * The countries a posting's locations name, and whether it is open to remote work from anywhere. "Remote" alone is
+ * anywhere; "Remote - US" or "Remote, India" is remote within that country.
+ */
+export function postingCountries(locations: string[]): { countries: string[]; remoteAnywhere: boolean } {
+  const countries = new Set<string>();
+  let remoteAnywhere = false;
+  for (const loc of locations) {
+    const found = countriesIn(loc);
+    found.forEach((c) => countries.add(c));
+    if (/\bremote\b|anywhere|worldwide|global/i.test(loc) && !found.length) remoteAnywhere = true;
+  }
+  return { countries: [...countries], remoteAnywhere };
+}
+
+/** True for an entry in a list of countries that means "every country" ("Worldwide", "Anywhere"). */
+const EVERYWHERE = /^(worldwide|anywhere|global|any country|all countries)$/i;
+
+/**
+ * Why the person cannot take this posting because of where it is, or null. They can when it is remote from
+ * anywhere, when it names any country they may work in (now, or with sponsorship later), when its countries
+ * cannot be told, or when it offers sponsorship. People who may work in the United States or Canada keep the
+ * rules made for those two countries, which a model question and the US filters decide.
+ */
+export function workRightsReason(
+  job: { locations: string[]; sponsorship?: string },
+  rights: { authorizedCountries: string[]; authorizedWithSponsorshipLater?: string[] | undefined },
+): string | null {
+  const may = [...rights.authorizedCountries, ...(rights.authorizedWithSponsorshipLater ?? [])];
+  if (may.some((c) => EVERYWHERE.test(c.trim()))) return null;
+  const mine = new Set(may.map(normalizeCountry));
+  const { countries, remoteAnywhere } = postingCountries(job.locations);
+  if (remoteAnywhere || !countries.length || countries.some((c) => mine.has(c))) return null;
+  if (job.sponsorship === "offers") return null;
+  const northAmerican = (c: string) => c === "United States" || c === "Canada";
+  if (countries.every(northAmerican) && [...mine].some(northAmerican)) return null;
+  const where = countries.length === 1 ? countries[0] : `${countries.slice(0, -1).join(", ")} or ${countries[countries.length - 1]}`;
+  return `needs the right to work in ${where}`;
+}
