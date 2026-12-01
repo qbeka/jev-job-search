@@ -24,7 +24,7 @@ import { rateJob, type FitResult } from "./jobs/rate.js";
 import { avoidedCompany, levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
 import { shortlist } from "./jobs/shortlist.js";
 import { workRightsReason } from "./jobs/countries.js";
-import { loadRows, saveRows, upsertEntry } from "./log/csv.js";
+import { loadRows, saveRows, upsertEntries } from "./log/csv.js";
 import { usStatus, type Profile } from "./profile/schema.js";
 import type { Answer } from "./jev/types.js";
 import { KeyedCache } from "./util/cache.js";
@@ -209,9 +209,7 @@ export function writeDecided(decided: Decided[], now: Date, since: string, files
       q.entries = mergeDecided(q.entries, decided, since);
       return q;
     }, files.queue);
-    let rows = loadRows(files.rows);
-    for (const e of merged.entries) rows = upsertEntry(rows, e);
-    saveRows(rows, files.rows);
+    saveRows(upsertEntries(loadRows(files.rows), merged.entries), files.rows);
     return merged;
   });
 }

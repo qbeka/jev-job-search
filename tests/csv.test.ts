@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { APPLIED_COLUMNS, COLUMNS, MANUAL_COLUMNS, SHEET_COLUMNS, appliedRecords, compactRows, emptyRow, localDate, manualRecords, parseCsv, saveRows, toCsv, upsertEntry } from "../src/log/csv.js";
+import { APPLIED_COLUMNS, COLUMNS, MANUAL_COLUMNS, SHEET_COLUMNS, appliedRecords, compactRows, emptyRow, localDate, manualRecords, parseCsv, saveRows, toCsv, upsertEntries, upsertEntry } from "../src/log/csv.js";
 import type { QueueEntry } from "../src/jobs/queue.js";
 
 const entry = (over: Partial<QueueEntry> = {}): QueueEntry => ({
@@ -84,6 +84,19 @@ describe("csv", () => {
     expect(todo.map((r) => r.company)).toEqual(["Beta", "Acme"]);
     expect(todo[0]).toMatchObject({ reason: "the site wants a sign-in or an account", job_link: "https://x/2", job_id: "b" });
     expect(todo[1]?.reason).toMatch(/asks for a signature/);
+  });
+  it("writes many entries to the same rows as one entry at a time", () => {
+    // Links that match exactly, match by posting, or are empty or blank, and ids that repeat: every way a row can match.
+    const urls = ["", " ", "https://x/1", "https://x/1?utm_source=list", "https://job-boards.greenhouse.io/acme/jobs/1", "https://acme.com/careers?gh_jid=1", "https://x/2"];
+    const ids = ["", "a", "b"];
+    let state = 1;
+    const pick = <T,>(list: T[]) => list[(state = (state * 1664525 + 1013904223) >>> 0) % list.length] as T;
+    for (let trial = 0; trial < 300; trial++) {
+      const record = Array.from({ length: pick([0, 1, 3, 6]) }, (_, i) => ({ ...emptyRow(), "Job Link": pick(urls), "Job ID": pick(ids), Notes: `by hand ${i}` }));
+      const found = Array.from({ length: pick([1, 5, 20]) }, (_, i) => entry({ job: { ...entry().job, url: pick(urls), id: pick(ids), company: `Co${i}` } }));
+      const oneByOne = found.reduce((rows, e) => upsertEntry(rows, e), structuredClone(record));
+      expect(upsertEntries(structuredClone(record), found)).toEqual(oneByOne);
+    }
   });
 });
 
