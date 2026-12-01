@@ -208,6 +208,11 @@ export function upsertEntry(rows: Row[], e: QueueEntry, extra: Partial<Row> = {}
   // One row per posting: the same job reached by another link updates its row instead of adding one.
   const key = postingKey(e.job.url);
   const idx = rows.findIndex((r) => r["Job Link"] === e.job.url || (r["Job ID"] && r["Job ID"] === e.job.id) || (r["Job Link"] !== "" && postingKey(r["Job Link"]) === key));
+  return putRow(rows, idx, e, extra);
+}
+
+/** Writes an entry over the row at `idx`, or adds it as a new row when `idx` is -1. */
+function putRow(rows: Row[], idx: number, e: QueueEntry, extra: Partial<Row>): Row[] {
   const existing = idx >= 0 ? (rows[idx] as Row) : emptyRow();
   const status = statusLabel(e);
   const fit = e.fit;
@@ -236,6 +241,42 @@ export function upsertEntry(rows: Row[], e: QueueEntry, extra: Partial<Row> = {}
   };
   if (idx >= 0) rows[idx] = next;
   else rows.push(next);
+  return rows;
+}
+
+/**
+ * `upsertEntry` for many entries, with the same result. It indexes the rows once instead of
+ * scanning them for every entry, which made a search's save quadratic in the record's size.
+ */
+export function upsertEntries(rows: Row[], entries: readonly QueueEntry[]): Row[] {
+  // One index per test in `upsertEntry`, behind the same guard, so a lookup finds the rows its scan would.
+  const byLink = new Map<string, Set<number>>();
+  const byId = new Map<string, Set<number>>();
+  const byKey = new Map<string, Set<number>>();
+  const index = (i: number, add: boolean) => {
+    const r = rows[i] as Row;
+    const mark = (m: Map<string, Set<number>>, k: string) => {
+      if (add) m.set(k, (m.get(k) ?? new Set()).add(i));
+      else m.get(k)?.delete(i);
+    };
+    mark(byLink, r["Job Link"]);
+    if (r["Job ID"]) mark(byId, r["Job ID"]);
+    if (r["Job Link"] !== "") mark(byKey, postingKey(r["Job Link"]));
+  };
+  const first = (m: Map<string, Set<number>>, k: string) => {
+    let low = Infinity;
+    for (const i of m.get(k) ?? []) if (i < low) low = i;
+    return low;
+  };
+  rows.forEach((_, i) => index(i, true));
+  for (const e of entries) {
+    const found = Math.min(first(byLink, e.job.url), first(byId, e.job.id), first(byKey, postingKey(e.job.url)));
+    const idx = found === Infinity ? -1 : found;
+    // The row can change link or id, so it is indexed again once written.
+    if (idx >= 0) index(idx, false);
+    putRow(rows, idx, e, {});
+    index(idx >= 0 ? idx : rows.length - 1, true);
+  }
   return rows;
 }
 

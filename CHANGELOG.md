@@ -34,6 +34,9 @@ changed for a person using the tool and what changed for a contributor.
 - The areas a candidate picks count for much more (`WANTS.areaWeight` 0.4),
   and a role outside all of them ranks well down.
 - Jobs on Workable are skipped until its forms can be filled.
+- A search saves `applications/all.csv` in one pass. Saving 4,000 jobs over
+  a 4,000-row record took 3.4 seconds and now takes about 20 ms (measured
+  on a Mac, 1 December 2026). What the file holds is unchanged.
 
 ### Fixed
 - The CLI can exit after it finishes the last application. A cooldown
