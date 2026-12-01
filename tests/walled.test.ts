@@ -34,4 +34,10 @@ describe("walled careers sites", () => {
     rememberWalledHost("https://jobs.ashbyhq.com/acme/134c282c-2837-44a8-9f7c-74ca39486490", notes);
     expect(known()).toEqual(["careers.example.com"]);
   });
+  it("skips jobs on sites whose forms cannot be filled yet, with that reason", async () => {
+    const { preFilter } = await import("../src/jobs/hardFilters.js");
+    const job = (url: string) => ({ id: "w", source: "t", company: "Acme", title: "Software Engineer Intern", url, ats: "other", locations: ["Remote"], postedAt: null, terms: [], sponsorship: "unknown", degrees: [], category: null }) as never;
+    expect(preFilter(job("https://apply.workable.com/acme/j/ABC123/apply"), new Date(), () => false)).toBe("workable.com (its form cannot be filled yet)");
+    expect(preFilter(job("https://jobs.ashbyhq.com/acme/1"), new Date(), () => false)).toBeNull();
+  });
 });
