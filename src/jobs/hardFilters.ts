@@ -4,7 +4,7 @@
  * end up in the CSV so a skipped job is explainable.
  */
 import { DISCOVER } from "../config.js";
-import { ageDays, type Job } from "./normalize.js";
+import { ageDays, hostIs, type Job } from "./normalize.js";
 import { isWalled } from "./walled.js";
 
 const NON_SOFTWARE_TITLE =
@@ -56,6 +56,10 @@ export function preFilter(
   }
   if (walled(job.url)) return "careers site needs an account";
   if ((DISCOVER.unreadableAts as readonly string[]).includes(job.ats)) return `${job.ats} (its form cannot be read yet)`;
+  let site = "";
+  try { site = new URL(job.url).hostname.toLowerCase(); } catch { /* no usable link */ }
+  const unreadable = site ? DISCOVER.unreadableHosts.find((h) => hostIs(site, h)) : undefined;
+  if (unreadable) return `${unreadable} (its form cannot be filled yet)`;
   const age = ageDays(job, now);
   if (age !== null && age > maxAgeDays) return `posted ${age} days ago`;
   if (NON_SOFTWARE_TITLE.test(job.title) && !SOFTWARE_TITLE.test(job.title)) {
