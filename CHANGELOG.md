@@ -12,12 +12,28 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- Candidates anywhere in the world. Discovery reads which country a posting
+  is in worldwide (country names and major cities, "Remote - India" as remote
+  within India), skips a posting only in countries the candidate cannot work
+  in unless it offers sponsorship, and compares places by country, so another
+  city in the candidate's country ranks above one abroad. A place that names
+  a country ("India") matches any city in it, and Indian cities match their
+  other names (Bangalore and Bengaluru, Gurgaon and Gurugram, Delhi NCR and
+  Noida). Candidates who may work in the United States or Canada keep the
+  rules made for those two countries.
+- `preferences.avoidCompanies`: employers to skip before anything is rated.
+- `JEV_MAX_RATED` caps the new postings one search rates, most promising first.
 - JEV through TypeSafe's own API. Put `TYPESAFE_API_KEY` in `.env` instead
   of `OPENROUTER_API_KEY` and every JEV call goes to TypeSafe, on the same
   model (`jev-1.13.0`) at the same price. With both keys, TypeSafe is used;
   `JEV_PROVIDER=openrouter` picks OpenRouter. TypeSafe reports no cost, so
   the spend caps and `npx jev cost` work it out from input tokens at the
   list price. `doctor` names the provider in use.
+
+### Changed
+- The areas a candidate picks count for much more (`WANTS.areaWeight` 0.4),
+  and a role outside all of them ranks well down.
+- Jobs on Workable are skipped until its forms can be filled.
 
 ### Fixed
 - The CLI can exit after it finishes the last application. A cooldown

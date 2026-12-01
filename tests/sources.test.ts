@@ -119,4 +119,9 @@ describe("JobsWithPay source", () => {
     expect(jobsWithPayUrl("t1_2")).toMatch(/level=intern%2Centry/);
     expect(jobsWithPayUrl("t1_2")).toMatch(/cursor=t1_2/);
   });
+  it("knows the early-career titles employers in India use, and not the senior ones", async () => {
+    const { isEarlyCareerTitle: f } = await import("../src/discover.js");
+    for (const t of ["SDE-1", "SDE I", "Software Engineer - I", "Engineer Trainee", "Fresher Software Developer", "Associate Engineer", "Member of Technical Staff 1"]) expect(f(t), t).toBe(true);
+    for (const t of ["Software Engineer II", "SDE-2", "Senior Software Engineer", "Internal Tools Engineer", "Software Engineer 10"]) expect(f(t), t).toBe(false);
+  });
 });

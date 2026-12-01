@@ -6,6 +6,7 @@ import { LOCATION_MULTIPLIER, PLACE_MULTIPLIER as M } from "../config.js";
 import type { Profile } from "../profile/schema.js";
 import { locationTier, type LocationTier } from "./hardFilters.js";
 import type { Job } from "./normalize.js";
+import { COUNTRIES, normalizeCountry, postingCountries } from "./countries.js";
 
 export type Level = "internship" | "new_grad";
 
@@ -73,6 +74,14 @@ const ALIASES: Record<string, string[]> = {
   vancouver: ["vancouver", "burnaby", "richmond, bc", "surrey, bc"],
   toronto: ["toronto", "mississauga", "markham", "north york"],
   montreal: ["montreal", "montréal"],
+  bengaluru: ["bengaluru", "bangalore"],
+  gurugram: ["gurugram", "gurgaon"],
+  mumbai: ["mumbai", "bombay", "navi mumbai", "thane"],
+  chennai: ["chennai", "madras"],
+  kolkata: ["kolkata", "calcutta"],
+  delhi: ["delhi", "new delhi", "delhi ncr", "ncr", "noida", "greater noida", "gurugram", "gurgaon", "faridabad", "ghaziabad"],
+  hyderabad: ["hyderabad", "secunderabad"],
+  "ho chi minh city": ["ho chi minh city", "ho chi minh", "saigon"],
 };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -83,6 +92,15 @@ ALIASES["new york city"] = ALIASES["new york"]!;
 ALIASES.sf = ALIASES["san francisco"]!;
 ALIASES.la = ALIASES["los angeles"]!;
 ALIASES.dc = ALIASES["washington dc"]!;
+ALIASES.bangalore = ALIASES.bengaluru!;
+ALIASES.gurgaon = ALIASES.gurugram!;
+ALIASES.bombay = ALIASES.mumbai!;
+ALIASES.madras = ALIASES.chennai!;
+ALIASES.calcutta = ALIASES.kolkata!;
+ALIASES["new delhi"] = ALIASES.delhi!;
+ALIASES.ncr = ALIASES.delhi!;
+ALIASES["delhi ncr"] = ALIASES.delhi!;
+ALIASES.noida = ALIASES.delhi!;
 
 function spellings(place: string): string[] {
   const key = place.toLowerCase().replace(/\s+/g, " ").replace(/,?\s*(usa|us|united states|canada)$/i, "").trim();
@@ -90,10 +108,17 @@ function spellings(place: string): string[] {
   return ALIASES[key] ?? ALIASES[city] ?? [city];
 }
 
-/** True when the job is in one of the places, by name. */
+/** True when the place names a whole country ("India", "UK") rather than a city. */
+const isCountry = (place: string) => normalizeCountry(place) in COUNTRIES;
+
+/** True when the job is in one of the places, by name; a place that is a country matches any city in it. */
 export function inPlaces(locations: string[], places: string[]): boolean {
   const text = locations.join(" | ");
-  return places.some((p) => !/^remote$/i.test(p) && spellings(p).some((s) => new RegExp(`(^|[^a-z])${escapeRe(s)}([^a-z]|$)`, "i").test(text)));
+  const countries = postingCountries(locations).countries;
+  return places.some((p) => !/^remote$/i.test(p) && (
+    spellings(p).some((s) => new RegExp(`(^|[^a-z])${escapeRe(s)}([^a-z]|$)`, "i").test(text))
+    || (isCountry(p) && countries.includes(normalizeCountry(p)))
+  ));
 }
 
 const region = (t: LocationTier): LocationTier => (t === "vancouver" ? "canada" : t);
@@ -109,6 +134,17 @@ export function placeMultiplier(job: Pick<Job, "locations">, tier: LocationTier,
   const remoteJob = tier === "remote" || /remote/i.test(job.locations.join(" "));
   if (remoteJob && w.remote !== "no") return w.remote === "preferred" || w.places.some((p) => /^remote$/i.test(p)) ? M.remoteWanted : M.remoteOpen;
   if (tier === "unclear") return M.unclear;
+  // By country, worldwide: Bengaluru and London are not the same place just because neither is in North America.
+  const jobCountries = postingCountries(job.locations).countries;
+  const wantedCountries = new Set(w.places.filter((p) => !/^remote$/i.test(p)).flatMap((p) => {
+    const named = postingCountries([p]).countries;
+    return named.length ? named : isCountry(p) ? [normalizeCountry(p)] : [];
+  }));
+  const northAmerican = (c: string) => c === "United States" || c === "Canada";
+  if (jobCountries.length && wantedCountries.size && !(jobCountries.every(northAmerican) && [...wantedCountries].every(northAmerican))) {
+    if (jobCountries.some((c) => wantedCountries.has(c))) return w.relocate ? M.sameCountryWillMove : M.sameCountry;
+    return w.relocate ? M.elsewhereWillMove : M.elsewhere;
+  }
   const wantedRegions = new Set(w.places.filter((p) => !/^remote$/i.test(p)).map((p) => region(locationTier([p]))));
   if (wantedRegions.has(region(tier))) return w.relocate ? M.sameCountryWillMove : M.sameCountry;
   return w.relocate ? M.elsewhereWillMove : M.elsewhere;
