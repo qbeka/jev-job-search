@@ -38,7 +38,8 @@ import { fetchJobsWithPay } from "./sources/jobswithpay.js";
 import { importSheet } from "./sources/sheetImport.js";
 import { limiter, mapLimit } from "./util/http.js";
 
-export const EARLY_CAREER_TITLE = /\b(intern|internship|co-?op|new grad|new graduate|early career|early-career|entry[- ]level|junior|graduate|university|student|campus|associate software|software engineer i\b|engineer i\b|swe i\b)\b/i;
+// Includes the titles employers in India use: SDE-1, Software Engineer - I, Engineer Trainee, Fresher, MTS 1.
+export const EARLY_CAREER_TITLE = /\b(intern|internship|co-?op|new grad|new graduate|early career|early-career|entry[- ]level|junior|graduate|university|student|campus|associate software|associate engineer|trainee|fresher|freshers|sde\s*[-\u2013]?\s*(?:i|1)\b|(?:software |development )?engineer\s*[-\u2013]?\s*(?:i|1)\b|swe\s*[-\u2013]?\s*(?:i|1)\b|member of technical staff\s*[-\u2013]?\s*(?:i|1)\b|mts\s*[-\u2013]?\s*(?:i|1)\b)\b/i;
 
 /** A board posting counts as early-career by its title, or by naming the candidate's graduation year. */
 export function isEarlyCareerTitle(title: string, gradYear?: number): boolean {

@@ -12,7 +12,7 @@ export const COUNTRIES: Record<string, Country> = {
   "United States": { code: "US", names: ["united states", "united states of america", "usa", "us", "u.s.", "u.s.a.", "america"], cities: [] },
   Canada: { code: "CA", names: ["canada", "can"], cities: [] },
   India: { code: "IN", names: ["india", "ind", "indian", "bharat"], cities: ["bengaluru", "bangalore", "hyderabad", "pune", "gurugram", "gurgaon", "noida", "greater noida", "mumbai", "bombay", "navi mumbai", "thane", "chennai", "madras", "new delhi", "delhi", "delhi ncr", "ncr", "kolkata", "calcutta", "ahmedabad", "jaipur", "kochi", "cochin", "coimbatore", "chandigarh", "mohali", "indore", "thiruvananthapuram", "trivandrum", "mysuru", "mysore", "bhubaneswar", "nagpur", "vadodara", "visakhapatnam", "lucknow", "surat", "mangaluru", "mangalore"] },
-  "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["london", "manchester", "edinburgh", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
+  "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["london", "manchester", "edinburgh", "cambridge", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
   Ireland: { code: "IE", names: ["ireland", "republic of ireland"], cities: ["dublin", "cork", "galway", "limerick"] },
   Germany: { code: "DE", names: ["germany", "deutschland"], cities: ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf", "leipzig"] },
   France: { code: "FR", names: ["france"], cities: ["paris", "lyon", "toulouse", "nantes", "lille", "grenoble", "sophia antipolis"] },
@@ -74,11 +74,13 @@ export const COUNTRIES: Record<string, Country> = {
   Chile: { code: "CL", names: ["chile"], cities: ["santiago de chile"] },
 };
 
+/** Names long enough to tell apart in text; "UK" is the one two-letter name that never means anything else in a location. */
+const usable = (n: string) => n.length > 2 || n === "uk";
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (s: string) => new RegExp(`(^|[^\\p{L}])${escapeRe(s)}([^\\p{L}]|$)`, "iu");
 const MATCHERS = Object.entries(COUNTRIES)
   .filter(([name]) => name !== "United States" && name !== "Canada")
-  .map(([name, c]) => ({ name, re: [...c.names.filter((n) => n.length > 2), ...c.cities].map(word) }));
+  .map(([name, c]) => ({ name, re: [...c.names.filter(usable), ...c.cities].map(word) }));
 
 /** What a person typed for a country ("india", "IND", "UK", "Österreich"), as its canonical name; unknown text is kept, trimmed. */
 export function normalizeCountry(text: string): string {
@@ -93,11 +95,33 @@ export function countryCode(text: string): string {
   return COUNTRIES[normalizeCountry(text)]?.code ?? "";
 }
 
-/** Every country one location string names: "Bengaluru, India" is India, "London, ON" is Canada. */
+/**
+ * Cities that share their name with one in the United States or Canada. Next to a state or province code they are
+ * the North American one ("London, ON", "Dublin, CA"); anywhere else, the one in this table.
+ */
+const SHARED_NAMES = new Set(["london", "cambridge", "birmingham", "dublin", "manchester", "athens", "victoria", "reading", "oxford", "bristol"]);
+const EXPLICIT_NA = /united states|\bU\.?S\.?A?\b|\bcanada\b/i;
+
+/**
+ * Every country one location string names: "Bengaluru, India" is India, "London, ON" is Canada. A city or country
+ * outside North America outranks a two-letter code, since Indian state codes read as American ones ("Chennai, TN"
+ * is not Tennessee, "Pune, MH, IN" is not Indiana), unless the city also exists there and a code sits next to it.
+ */
 function countriesIn(location: string): string[] {
   const na = countryOfLocations([location]);
-  if (na) return [na];
-  return MATCHERS.filter((m) => m.re.some((r) => r.test(location))).map((m) => m.name);
+  const elsewhere = MATCHERS.filter((m) => m.re.some((r) => r.test(location)));
+  if (!elsewhere.length) return na ? [na] : [];
+  if (!na || EXPLICIT_NA.test(location) && elsewhere.every((m) => !COUNTRIES[m.name]!.names.some((n) => usable(n) && word(n).test(location)))) {
+    return na ? [na] : elsewhere.map((m) => m.name);
+  }
+  // Both read it: a country named outright, or a city found only outside North America, wins over a code.
+  const lower = location.toLowerCase();
+  const strong = elsewhere.filter((m) => {
+    const c = COUNTRIES[m.name]!;
+    if (c.names.some((n) => usable(n) && word(n).test(location))) return true;
+    return c.cities.some((city) => word(city).test(location) && !SHARED_NAMES.has(city)) && !lower.includes(`${na.toLowerCase()}`);
+  });
+  return strong.length ? strong.map((m) => m.name) : [na];
 }
 
 /**

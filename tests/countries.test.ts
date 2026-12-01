@@ -24,6 +24,19 @@ describe("countries worldwide", () => {
     expect(postingCountries(["San Francisco, CA"]).countries).toEqual(["United States"]);
     expect(postingCountries(["Remote"])).toEqual({ countries: [], remoteAnywhere: true });
     expect(postingCountries(["Remote - India"])).toEqual({ countries: ["India"], remoteAnywhere: false });
+    // Indian state codes that read as American ones
+    expect(postingCountries(["Chennai, TN"]).countries).toEqual(["India"]);
+    expect(postingCountries(["Pune, MH, IN"]).countries).toEqual(["India"]);
+    expect(postingCountries(["Bangalore, KA, IN"]).countries).toEqual(["India"]);
+    expect(postingCountries(["Hyderabad, TS"]).countries).toEqual(["India"]);
+    expect(postingCountries(["Dublin, CA"]).countries).toEqual(["United States"]);
+    expect(postingCountries(["Dublin, Ireland"]).countries).toEqual(["Ireland"]);
+    expect(postingCountries(["Nashville, TN"]).countries).toEqual(["United States"]);
+    expect(postingCountries(["Indianapolis, IN"]).countries).toEqual(["United States"]);
+    expect(postingCountries(["Hyderabad, IN"]).countries).toEqual(["India"]);
+    expect(postingCountries(["Berlin, DE"]).countries).toEqual(["Germany"]);
+    expect(postingCountries(["Cambridge, MA"]).countries).toEqual(["United States"]);
+    expect(postingCountries(["Cambridge, UK"]).countries).toEqual(["United Kingdom"]);
   });
 
   it("skips a posting in a country the person cannot work in, and keeps the ones they can", () => {
