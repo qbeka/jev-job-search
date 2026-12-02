@@ -16,7 +16,9 @@ jobs:
   check:
     name: typecheck, test, audit (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # A run takes about a minute; the rest is room for a macOS runner that is slow to start, which at 15 minutes
+    # cancelled the job before its first step three times in one week.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
