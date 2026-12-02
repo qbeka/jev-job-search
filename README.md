@@ -17,6 +17,8 @@ reads every answer back from the page, and sends only what you approve.
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Commands](#commands) · [What it will not do](#what-it-will-not-do) · [Cost](#what-it-costs) · [Docs](#docs)
 
+**Rather not set anything up? Use the hosted version at [jevjobsearch.com](https://jevjobsearch.com).** Same open-source loop, run for you in the cloud, with 5 free applications to start.
+
 </div>
 
 <p align="center">
@@ -26,7 +28,7 @@ reads every answer back from the page, and sends only what you approve.
 
 ## What this is
 
-An open-source job application tool for students and new graduates applying to software roles in Canada, the United States or remotely. You talk to it through a coding agent ([Claude Code](https://claude.com/claude-code) by default, Codex if you prefer), and it does the paperwork:
+An open-source job application tool for students and new graduates applying to software roles anywhere: it reads which country each posting is in and skips the ones you cannot work in. You talk to it through a coding agent ([Claude Code](https://claude.com/claude-code) by default, Codex if you prefer), and it does the paperwork:
 
 - **`/discover`** reads public job lists and company boards and ranks what fits you.
 - **`/apply`** fills each form in its own Chrome window, checks every answer on the page, and sends the ones you approve.
@@ -34,7 +36,7 @@ An open-source job application tool for students and new graduates applying to s
 
 Two models share the thinking. [JEV](https://openrouter.ai/typesafe/jev-1.13) makes every decision that has a fixed set of answers (which of your details goes in this box, which option, how good a fit this job is) for a fraction of a cent. A writer, Claude on your own subscription unless you pick another, writes the sentences. The code does the rest.
 
-> This is an independent open-source project. It is not affiliated with, endorsed by or maintained by Anthropic, OpenAI, TypeSafe, OpenRouter, or any job board. There is no token, coin or paid tier; the only ways to support it are using it and contributing on GitHub.
+> This is an independent open-source project. It is not affiliated with, endorsed by or maintained by Anthropic, OpenAI, TypeSafe, OpenRouter, or any job board. There is no token or coin. Running it yourself is free; [jevjobsearch.com](https://jevjobsearch.com) is the optional hosted version, which runs this same code for people who would rather not set it up and charges per application sent.
 
 ## Does it actually work?
 
@@ -201,7 +203,7 @@ Every skill runs a command you can also type yourself, as `npx jev <command>` fr
 |---|---|
 | **JEV** | The only separate bill, through your TypeSafe or OpenRouter key. Measured on real batches: **1 to 1.5 cents for every 10 forms**, and 6 to 9 cents to rate a few hundred new postings. Five dollars covers about 60 searches and 3,000 applications. |
 | **The writer** | Nothing extra with Claude Code or Codex: the calls draw on the subscription you already have. On an API key, they are billed to that key. |
-| **Everything else** | Nothing. No paid tier, no hosted service. |
+| **Everything else** | Nothing when you run it yourself. The hosted version at [jevjobsearch.com](https://jevjobsearch.com) runs the same code for you and charges per application sent instead. |
 
 `npx jev cost` shows what you have spent, and every run prints its own cost at the end. The measurements, and how the tool keeps the bill down (it remembers answers and never asks JEV the same thing twice), are in [docs/COST.md](docs/COST.md).
 
