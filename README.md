@@ -36,7 +36,7 @@ An open-source job application tool for students and new graduates applying to s
 
 Two models share the thinking. [JEV](https://openrouter.ai/typesafe/jev-1.13) makes every decision that has a fixed set of answers (which of your details goes in this box, which option, how good a fit this job is) for a fraction of a cent. A writer, Claude on your own subscription unless you pick another, writes the sentences. The code does the rest.
 
-> This is an independent open-source project. It is not affiliated with, endorsed by or maintained by Anthropic, OpenAI, TypeSafe, OpenRouter, or any job board. There is no token or coin. Running it yourself is free and always will be; [jevjobsearch.com](https://jevjobsearch.com) is the optional hosted version, which runs this same code for people who would rather not set it up and charges per application sent.
+> This is an independent open-source project. It is not affiliated with, endorsed by or maintained by Anthropic, OpenAI, TypeSafe, OpenRouter, or any job board. There is no token or coin. Running it yourself is free; [jevjobsearch.com](https://jevjobsearch.com) is the optional hosted version, which runs this same code for people who would rather not set it up and charges per application sent.
 
 ## Does it actually work?
 
