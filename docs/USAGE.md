@@ -373,6 +373,23 @@ it is typed, before you send the form. Ashby does this. A rehearsal on such
 a board leaves an unsent draft on that board. The employer is not told, and
 it is not an application.
 
+## Who to contact about a job
+
+`/outreach <job id>` finds up to 3 people worth contacting about a queued
+job and writes a short message for each. It looks at public pages only: X,
+company and engineering blogs, talks, podcasts, GitHub, news and LinkedIn
+posts, through the Claude API's own web search. It needs `ANTHROPIC_API_KEY`
+in `.env`. A job costs about $0.04 to $0.07, and the command prints what it
+spent.
+
+- A person is shown only when the search returned a page that puts them at
+  the company. You may get one or two instead of three.
+- At most one is a recruiter. Each message has a different hook, uses facts
+  from your profile only, and says you applied only when you did.
+- It never sends anything. You copy the message and send it yourself.
+- The result is kept in `data/outreach.json` (git ignores it) and reused.
+  `--fresh` researches again.
+
 ## What is planned
 
 None of this is built yet.

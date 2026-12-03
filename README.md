@@ -142,6 +142,7 @@ The longer version, with what it handles and what it leaves to you, is in [docs/
 | **`/status`** | Where you stand in a few lines: sent, waiting, left for you and why, what it has cost, and the next step. |
 | **`/profile`** | Changes your profile, your standing answers, your drafts and your voice guide with you. When an answer looked wrong, this is where you fix it, once. |
 | **`/tailor <job id> [--cover]`** | Writes a one-page resume for the job, and with `--cover` a cover letter. Every number and name in the draft is checked against your profile in code. |
+| **`/outreach <job id>`** | Finds up to 3 people worth contacting about the job from public pages (X, blogs, talks, GitHub, news, LinkedIn posts) and writes a short message to copy for each. Needs `ANTHROPIC_API_KEY` in `.env`. It never sends anything and never invents a person. |
 | **`/daily`** | A few applications a day with nobody watching, inside a standing policy you write and limits meant to look like one careful person. Nothing is scheduled until you say so. [docs/DAILY.md](docs/DAILY.md) |
 | **`/accounts`** | Lets the tool apply on Workday, where every employer wants its own account. In progress, off until you turn it on. |
 | **`/inbox`** | Reads your connected Gmail, read-only, for replies to applications: the sender, the subject and Gmail's own preview, never the body. In progress. |
@@ -160,6 +161,7 @@ Every skill runs a command you can also type yourself, as `npx jev <command>` fr
 | `/discover` | `npx jev discover` |
 | `/apply`, `/apply <link>` | `npx jev apply --count 10 --submit`, `npx jev apply <link> --submit` |
 | `/tailor <job id>` | `npx jev tailor <job id> --cover` |
+| `/outreach <job id>` | `npx jev outreach <job id>` |
 | `/report` | `npx jev report --open` |
 | `/accounts`, `/accounts signin acme`, `/accounts password acme` | `npx jev accounts`, `npx jev accounts signin acme`, `npx jev accounts password acme` |
 | `/daily dry`, `/daily run`, `/daily schedule 09:00`, `/daily pause`, `/daily stop` | `npx jev daily --dry`, `npx jev daily`, `npx jev schedule install --at 09:00`, `npx jev schedule remove`, `npx jev daily --stop` |
@@ -242,7 +244,7 @@ That employer's page opens in the tool's Chrome window and you sign in yourself,
 jev-job-search/
 ├── CLAUDE.md                  # The rules, for Claude Code and every other agent
 ├── AGENTS.md                  # Points Codex and other agents at the same rules and skills
-├── .claude/skills/            # /setup, /discover, /apply, /tailor, /report, /expand, /add-source,
+├── .claude/skills/            # /setup, /discover, /apply, /tailor, /outreach, /report, /expand, /add-source,
 │                              # /accounts, /daily, /inbox, /resume, /status, /profile
 ├── .agents/skills             # A link to the same skills, where Codex looks
 ├── applications/              # Your records (git-ignored)

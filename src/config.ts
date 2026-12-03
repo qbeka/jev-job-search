@@ -26,6 +26,8 @@ export const PATHS = {
   applied: path.join(ROOT, "applications", "applied.csv"),
   /** Answers the writer has given before, kept so the same question is not paid for twice. */
   memory: path.join(ROOT, "data", "memory.json"),
+  /** Who to contact about a job and the message for each: names and messages, so it is never committed. */
+  outreach: path.join(ROOT, "data", "outreach.json"),
   cache: path.join(ROOT, "data", "cache"),
   /** What every user's runs have taught the tool about sites. Shipped with the repository. */
   knowledgeShipped: path.join(ROOT, "knowledge", "sites.json"),
@@ -369,6 +371,33 @@ export const BROWSER = {
   /** A page that still looks like the form after that, with no error on it, is given this much longer: some boards take their time to confirm. */
   confirmMs: 20_000,
   pollMs: 150,
+} as const;
+
+/**
+ * Outreach: who to contact about a job, and a short message for each. This is not the writer. The
+ * writer has no tools, and stays that way. Outreach calls the Claude API on its own, with the API's
+ * own server-side web search (nothing runs on this machine), and needs ANTHROPIC_API_KEY in .env.
+ * It researches public pages only and never sends anything.
+ */
+export const OUTREACH = {
+  apiUrl: "https://api.anthropic.com/v1/messages",
+  apiVersion: "2023-06-01",
+  model: "claude-haiku-5-5",
+  /** Web searches one job may use. Each costs `searchUsd` on top of the tokens. */
+  maxSearches: 6,
+  /** A search that needs more turns than this stops, and what it found so far is used. */
+  maxRounds: 4,
+  maxOutputTokens: 8_000,
+  /** The one-line rewrite of a message that still reads machine-written. */
+  rewriteMaxTokens: 1_200,
+  timeoutMs: 110_000,
+  /** People kept per job, and how many of them may be a recruiter. */
+  maxPeople: 3,
+  /** Jobs researched by one command, so a long list cannot run up a bill by accident. */
+  maxJobsPerRun: 5,
+  /** Prices per million tokens for the model above, and per web search, to report what a job cost. Check them against https://www.anthropic.com/pricing. */
+  pricesPerMillion: { input: 0.1, output: 0.5 },
+  searchUsd: 0.01,
 } as const;
 
 /**
