@@ -24,6 +24,10 @@ describe("countries worldwide", () => {
     expect(postingCountries(["San Francisco, CA"]).countries).toEqual(["United States"]);
     expect(postingCountries(["Remote"])).toEqual({ countries: [], remoteAnywhere: true });
     expect(postingCountries(["Remote - India"])).toEqual({ countries: ["India"], remoteAnywhere: false });
+    // "Remote" beside a named place is remote there, not anywhere (seen live: India-only people filled for these)
+    expect(postingCountries(["Sydney", "Remote"])).toEqual({ countries: ["Australia"], remoteAnywhere: false });
+    expect(postingCountries(["Remote - United States", "TI - Remote"])).toEqual({ countries: ["United States"], remoteAnywhere: false });
+    expect(postingCountries(["Berlin", "Remote, worldwide"])).toEqual({ countries: ["Germany"], remoteAnywhere: true });
     // Indian state codes that read as American ones
     expect(postingCountries(["Chennai, TN"]).countries).toEqual(["India"]);
     expect(postingCountries(["Pune, MH, IN"]).countries).toEqual(["India"]);
@@ -44,6 +48,9 @@ describe("countries worldwide", () => {
     expect(workRightsReason({ locations: ["London, UK", "Dublin"] }, india)).toBe("needs the right to work in United Kingdom or Ireland");
     expect(workRightsReason({ locations: ["Hyderabad, India"] }, india)).toBeNull();
     expect(workRightsReason({ locations: ["Remote"] }, india)).toBeNull();
+    expect(workRightsReason({ locations: ["Sydney", "Remote"] }, india)).toBe("needs the right to work in Australia");
+    expect(workRightsReason({ locations: ["Remote - United States", "TI - Remote"] }, india)).toBe("needs the right to work in United States");
+    expect(workRightsReason({ locations: ["Bengaluru", "Remote"] }, india)).toBeNull();
     expect(workRightsReason({ locations: ["New York, NY", "Pune"] }, india)).toBeNull();
     expect(workRightsReason({ locations: ["Somewhere unknown"] }, india)).toBeNull();
     expect(workRightsReason({ locations: ["Austin, TX"], sponsorship: "offers" }, india)).toBeNull();

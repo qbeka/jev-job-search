@@ -125,18 +125,22 @@ function countriesIn(location: string): string[] {
 }
 
 /**
- * The countries a posting's locations name, and whether it is open to remote work from anywhere. "Remote" alone is
- * anywhere; "Remote - US" or "Remote, India" is remote within that country.
+ * The countries a posting's locations name, and whether it is open to remote work from anywhere. "Worldwide" or
+ * "Anywhere" is anywhere. "Remote" is anywhere only when no location of the posting names a country: next to one
+ * ("Sydney" and "Remote", "Remote - United States" and "HQ - Remote") it is remote within that country.
  */
 export function postingCountries(locations: string[]): { countries: string[]; remoteAnywhere: boolean } {
   const countries = new Set<string>();
-  let remoteAnywhere = false;
+  let bareRemote = false;
+  let everywhere = false;
   for (const loc of locations) {
     const found = countriesIn(loc);
     found.forEach((c) => countries.add(c));
-    if (/\bremote\b|anywhere|worldwide|global/i.test(loc) && !found.length) remoteAnywhere = true;
+    if (found.length) continue;
+    if (/anywhere|worldwide|global/i.test(loc)) everywhere = true;
+    else if (/\bremote\b/i.test(loc)) bareRemote = true;
   }
-  return { countries: [...countries], remoteAnywhere };
+  return { countries: [...countries], remoteAnywhere: everywhere || (bareRemote && !countries.size) };
 }
 
 /** True for an entry in a list of countries that means "every country" ("Worldwide", "Anywhere"). */
