@@ -12,6 +12,13 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- `/outreach <job id>` (`npx jev outreach`): finds up to 3 people worth
+  contacting about a queued job from public pages (X, blogs, talks, GitHub,
+  news, LinkedIn posts) and writes a short message to copy for each, with a
+  LinkedIn note and a screenshot suggestion. It uses the Claude API's
+  server-side web search, needs `ANTHROPIC_API_KEY` in `.env`, keeps a person
+  only if a search result shows them at the company, and never sends. Every
+  message is written under a human-writing rule checked in code.
 - Candidates anywhere in the world. Discovery reads which country a posting
   is in worldwide (country names and major cities, "Remote - India" as remote
   within India), skips a posting only in countries the candidate cannot work

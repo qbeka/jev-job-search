@@ -15,9 +15,10 @@ import { closeJobTab, loadSession, pageFor } from "./browser/session.js";
 import { clearBrowsingData, closeTab, ensureBrowser, listTargets, newTab, Page, sleep } from "./browser/cdp.js";
 import { acquireRun, currentRun } from "./util/store.js";
 import { waitingWords } from "./run/assist.js";
+import { scrub } from "./util/redact.js";
 import { withStore } from "./util/store.js";
 import { checkJob } from "./browser/submit.js";
-import { ACCOUNTS, DAILY, GMAIL, INBOX, loadEnv, DISCOVER, PATHS, REPORT, RUN } from "./config.js";
+import { ACCOUNTS, DAILY, GMAIL, INBOX, loadEnv, DISCOVER, OUTREACH, PATHS, REPORT, RUN } from "./config.js";
 import { accountGate } from "./accounts/capability.js";
 import { clearStop, dailyRun, formatDaily, localDay, requestStop, saveDaily, stopRequested, type Outcome } from "./run/daily.js";
 import { loadPolicy } from "./run/policy.js";
@@ -47,6 +48,7 @@ import { loadProfile } from "./profile/schema.js";
 import { setDocumentPolicy, tailorJob } from "./documents/tailor.js";
 import { activeTemplate, addTemplate, listTemplates, useTemplate } from "./documents/templates.js";
 import { addJob, looksLikeUrl } from "./jobs/addJob.js";
+import { findLink, outreachFor } from "./outreach/outreach.js";
 import { buildReport } from "./report/data.js";
 import { reportPage } from "./report/page.js";
 import { startReportServer } from "./report/server.js";
@@ -301,6 +303,42 @@ program
     console.log(`
 Cost of this run
 ${formatCost(loadCost(new Date(Date.now() - 60 * 60 * 1000).toISOString()))}`);
+  });
+
+program
+  .command("outreach <ids...>")
+  .description("Find up to 3 people worth contacting about each job, from public pages, with a message to copy for each. Needs ANTHROPIC_API_KEY in .env. Nothing is sent: you copy and send it yourself")
+  .option("--fresh", "research again even when a result is stored")
+  .action(async (ids: string[], o: { fresh?: boolean }) => {
+    const profile = loadProfile();
+    const queue = loadQueue();
+    let spent = 0;
+    for (const id of ids.slice(0, OUTREACH.maxJobsPerRun)) {
+      const e = queue.entries.find((x) => x.job.id === id);
+      if (!e) {
+        console.log(`${id}  not in the queue`);
+        continue;
+      }
+      try {
+        const { result, reused } = await outreachFor(e, profile, { fresh: !!o.fresh });
+        spent += reused ? 0 : result.usd;
+        console.log(`== ${e.job.company} | ${e.job.title} [${e.job.id}]${reused ? " (stored)" : ""}`);
+        for (const p of result.people) {
+          console.log(`\n-- ${p.name}, ${p.title} (${p.channel})`);
+          console.log(`   ${p.why}`);
+          console.log(`   ${p.profileUrl ? "profile" : "find them"}: ${scrub(findLink(p, e.job.company))}`);
+          console.log(`   source: ${scrub(p.sourceUrl)}`);
+          console.log(`\n${p.message}\n`);
+          if (p.short) console.log(`   short note: ${p.short}`);
+          if (p.attach) console.log(`   attach: ${p.attach}`);
+        }
+      } catch (err) {
+        console.log(`== ${e.job.company} | ${e.job.title} [${e.job.id}]  no outreach: ${err instanceof Error ? scrub(err.message) : String(err)}`);
+      }
+    }
+    if (ids.length > OUTREACH.maxJobsPerRun) console.log(`\nOnly the first ${OUTREACH.maxJobsPerRun} jobs were researched. Run it again for the rest.`);
+    if (spent > 0) console.log(`\nCost of this run: $${spent.toFixed(4)}`);
+    console.log("Nothing was sent. Copy a message and send it yourself.");
   });
 
 program

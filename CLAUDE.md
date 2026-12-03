@@ -6,7 +6,7 @@ Read `README.md` first, then `docs/ARCHITECTURE.md`. The CLI is the product:
 run it with a person in the loop (`AGENTS.md` points Codex and other agents
 at the same skills): `/setup`, `/discover`, `/apply`,
 `/accounts`, `/daily`, `/resume`, `/status`, `/inbox`, `/report`,
-`/profile`. A person using
+`/outreach`, `/profile`. A person using
 the tool types those and never `npx`: when you add a command, add the
 slash form to a skill and lead the docs with it.
 
@@ -23,7 +23,7 @@ doctor` says what is in place and what to do next.
 - **No PII in git.** `data/profile.json`, `data/bank.json`,
   `data/voice.local.md`, the resume, `applications/all.csv`, `applications/applied.csv`,
   `applications/manual.csv`, `data/memory.json`, `data/knowledge.json`,
-  `data/queue.json` and its `.bak` copy, `data/accounts.json`, `data/gmail.json` and everything
+  `data/queue.json` and its `.bak` copy, `data/outreach.json`, `data/accounts.json`, `data/gmail.json` and everything
   under `data/cache/` and `data/runs/` are git-ignored. `knowledge/sites.json` is tracked on purpose: it holds site
   names and kinds of controls, and `sanitize` keeps everything else out. Tests use `data/profile.example.json` only. Never paste real
   values into a fixture, a doc, source, or a commit message.
@@ -41,6 +41,17 @@ doctor` says what is in place and what to do next.
   letter (`src/documents/`) is used only when the run asked for it, and only
   after `unsupportedClaims` found nothing in it that the profile does not
   say. Never loosen that check to get a document through.
+- **Outreach finds real people and sends nothing.** `src/outreach/` is its own
+  module with its own config (`OUTREACH`); the writer stays toolless. It reads
+  public pages only, through the Claude API's server-side web search, so
+  nothing is fetched on this machine. A person is kept only if their source
+  page was among the search results, a profile link only if it was too. It
+  never invents a person or a fact: messages use `data/profile.json` and
+  nothing else, and say "I applied" only when the queue shows `applied`. It
+  never sends; the person copies. Names and messages live in
+  `data/outreach.json`, never in git. Every message is written under the
+  human-writing rule in `src/outreach/human.ts`: plain words, no long dashes,
+  no stock phrases. Never loosen the source check to get a person through.
 - **Sign in only where the person set it up.** A password is typed by
   `ensureSignedIn` (`src/accounts/auth.ts`) and nothing else: only into a
   box an adapter names, only while the tab is on an origin the account
