@@ -11,6 +11,8 @@ changed for a person using the tool and what changed for a contributor.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-03
+
 ### Added
 - `/outreach <job id>` (`npx jev outreach`): finds up to 3 people worth
   contacting about a queued job from public pages (X, blogs, talks, GitHub,
@@ -30,6 +32,11 @@ changed for a person using the tool and what changed for a contributor.
   rules made for those two countries.
 - `preferences.avoidCompanies`: employers to skip before anything is rated.
 - `JEV_MAX_RATED` caps the new postings one search rates, most promising first.
+- Side by side when a machine has room: `JEV_FILL_CONCURRENCY` and
+  `JEV_PER_HOST_CONCURRENCY` fill several forms at once (one per site by
+  default, submission gaps unchanged), and `JEV_FETCH_CONCURRENCY` and
+  `JEV_RATE_CONCURRENCY` fetch and rate more postings at once. Defaults are
+  unchanged.
 - JEV through TypeSafe's own API. Put `TYPESAFE_API_KEY` in `.env` instead
   of `OPENROUTER_API_KEY` and every JEV call goes to TypeSafe, on the same
   model (`jev-1.13.0`) at the same price. With both keys, TypeSafe is used;
@@ -40,12 +47,33 @@ changed for a person using the tool and what changed for a contributor.
 ### Changed
 - The areas a candidate picks count for much more (`WANTS.areaWeight` 0.4),
   and a role outside all of them ranks well down.
-- Jobs on Workable are skipped until its forms can be filled.
+- Jobs on Workable are skipped until its forms can be filled, and jobs on
+  Y Combinator, Work at a Startup and UKG are skipped as needing an account.
+- The fit score ranks by what the candidate asked for: role types drop jobs
+  of the other kind, named places rank first by any common spelling, then
+  remote when the candidate is open to it, then the same country.
+- A search that finds nothing above the bar queues the closest jobs anyway,
+  marked as below the usual bar, and says why the rest were left out.
+- Each company board is cut to early-career titles as it arrives, and each
+  posting is rated as soon as its description does. A search's peak memory
+  fell from over 500 MB to about 344 MB.
 - A search saves `applications/all.csv` in one pass. Saving 4,000 jobs over
   a 4,000-row record took 3.4 seconds and now takes about 20 ms (measured
   on a Mac, 1 December 2026). What the file holds is unchanged.
 
 ### Fixed
+- "Remote" beside a named place ("Sydney" and "Remote", or "Remote - United
+  States" and "HQ - Remote") is remote within that country, not anywhere, so
+  a candidate who cannot work there no longer has the form filled and held.
+  "Worldwide" and "Anywhere" still mean anywhere.
+- A profile without a GitHub or LinkedIn link loads; both are optional, and
+  a form that asks for one gets no value rather than an invented link.
+- Boxes that share one label (JazzHR's "Address" over street, city,
+  province and postal code) are told apart by their placeholders.
+- The writer is given the full address, so a required postal code on a
+  custom form is filled instead of held.
+- Short links on known hosts are followed to the real posting, so its board
+  and id are known.
 - The CLI can exit after it finishes the last application. A cooldown
   timer starts only when another submission needs to wait.
 - A question about the right to work "in the country you currently reside
