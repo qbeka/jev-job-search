@@ -4,7 +4,7 @@
  * the box. Keys are the choice criteria, so each description must be a clear
  * definition the model can match a label against.
  */
-import { monthName, sponsorshipLater, type Profile } from "./schema.js";
+import { monthName, monthYearWords, sponsorshipLater, type Profile } from "./schema.js";
 
 export const SPECIAL_KEYS = {
   resume_upload: "A file input for the resume or CV",
@@ -126,11 +126,11 @@ export function valueFor(profile: Profile, key: ProfileKey): string | null {
     case "degree": return edu.degree;
     case "major": return edu.field;
     case "minor": return edu.minor ?? null;
-    case "education_start_date": return `${monthName(edu.startMonth)} ${edu.startYear}`;
-    case "education_start_month": return monthName(edu.startMonth);
+    case "education_start_date": return monthYearWords(edu.startMonth, edu.startYear);
+    case "education_start_month": return edu.startMonth ? monthName(edu.startMonth) : null;
     case "education_start_year": return String(edu.startYear);
-    case "graduation_date": return `${monthName(edu.gradMonth)} ${edu.gradYear}`;
-    case "graduation_month": return monthName(edu.gradMonth);
+    case "graduation_date": return monthYearWords(edu.gradMonth, edu.gradYear);
+    case "graduation_month": return edu.gradMonth ? monthName(edu.gradMonth) : null;
     case "graduation_year": return String(edu.gradYear);
     case "gpa": {
       const g = edu.gpa;

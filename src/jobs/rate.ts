@@ -7,7 +7,7 @@ import { FIT_WEIGHTS, GRADUATION_MISMATCH_MULTIPLIER, RECENCY_FLOOR, DISCOVER, W
 import type { JevClient } from "../jev/client.js";
 import { choice, noul, score, scoreToUnit } from "../jev/questions.js";
 import type { Answer, ChoiceAnswer, NoulAnswer, Questions, ScoreAnswer } from "../jev/types.js";
-import { monthName, sponsorshipLater, usStatus, type Profile } from "../profile/schema.js";
+import { monthYearWords, sponsorshipLater, usStatus, type Profile } from "../profile/schema.js";
 import { locationTier, type LocationTier } from "./hardFilters.js";
 import { ageDays, type Job } from "./normalize.js";
 import { hashOf, type KeyedCache } from "../util/cache.js";
@@ -16,8 +16,8 @@ import { LEVEL_WORDS, levelRefusedByTitle, placeMultiplier, wantsOf, type Level,
 const LEVELS5 = ["None", "Weak", "Partial", "Strong", "Near exact"];
 
 /** The term criteria, worded for the candidate's own graduation year so the same code serves any class. */
-function termCriteria(gradMonth: number, gradYear: number): Record<string, string> {
-  const grad = `${monthName(gradMonth)} ${gradYear}`;
+function termCriteria(gradMonth: number | undefined, gradYear: number): Record<string, string> {
+  const grad = monthYearWords(gradMonth, gradYear);
   return {
     summer: `Summer ${gradYear} internship or co-op (roughly May to August ${gradYear})`,
     new_grad: `Full-time role a candidate graduating in ${grad} could start by mid ${gradYear}`,
@@ -31,14 +31,14 @@ function termCriteria(gradMonth: number, gradYear: number): Record<string, strin
 export function fitQuestions(profile: Pick<Profile, "education"> & Partial<Pick<Profile, "preferences">>): Questions {
   const edu = profile.education[0];
   const areas = (profile.preferences?.engineeringAreas ?? []).map((s) => s.trim()).filter(Boolean);
-  const month = edu?.gradMonth ?? 4;
+  const month = edu?.gradMonth;
   const year = edu?.gradYear ?? new Date().getUTCFullYear() + 1;
   return {
     ...FIT_QUESTIONS,
     term: choice("Which term or start does this posting target?", termCriteria(month, year)),
-    graduation_excluded: noul(`Does the posting require a graduation date or year of study that a candidate graduating in ${monthName(month)} ${year} does not meet?`, {
-      true: `It names a graduation window, class year or "returning to school after" rule that excludes ${monthName(month)} ${year}`,
-      false: `No graduation requirement is stated, or ${monthName(month)} ${year} fits it`,
+    graduation_excluded: noul(`Does the posting require a graduation date or year of study that a candidate graduating in ${monthYearWords(month, year)} does not meet?`, {
+      true: `It names a graduation window, class year or "returning to school after" rule that excludes ${monthYearWords(month, year)}`,
+      false: `No graduation requirement is stated, or ${monthYearWords(month, year)} fits it`,
     }),
     // Only when the person named areas, so the ratings cached for every other profile stay valid.
     ...(areas.length ? { area_match: score(`How closely does the role's main area of engineering match the areas the candidate prefers, best first: ${areas.join(", ")}?`, LEVELS5) } : {}),
@@ -113,7 +113,7 @@ export function buildFitState(job: Job, profile: Profile, now = new Date()): Rec
       summary: profile.summary,
       skills: profile.skills,
       facts: profile.facts,
-      graduation: profile.education[0] ? `${monthName(profile.education[0].gradMonth)} ${profile.education[0].gradYear}` : "not given",
+      graduation: profile.education[0] ? monthYearWords(profile.education[0].gradMonth, profile.education[0].gradYear) : "not given",
       citizenship: profile.workAuthorization.citizenships,
       authorized_to_work_in: profile.workAuthorization.authorizedCountries,
       // Only when the profile lists any, so the ratings cached for every other profile stay valid.

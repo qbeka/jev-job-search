@@ -15,7 +15,7 @@ import type { JevClient } from "../jev/client.js";
 import { choice, noul } from "../jev/questions.js";
 import type { Answer, ChoiceAnswer, NoulAnswer, Questions } from "../jev/types.js";
 import { ALL_KEYS, isProfileKey, isSpecialKey, profileFacts, valueFor, type FieldKey } from "../profile/fieldKeys.js";
-import { monthName, sponsorshipLater, type Profile } from "../profile/schema.js";
+import { monthName, monthYearWords, sponsorshipLater, type Profile } from "../profile/schema.js";
 import { BANK_INTENTS } from "../answers/bank.js";
 import { countryOfLocations, locationTier } from "../jobs/hardFilters.js";
 import type { Job } from "../jobs/normalize.js";
@@ -45,8 +45,8 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
       },
       education: {
         ...profile.education[0],
-        degree_start: `${monthName(profile.education[0]?.startMonth ?? 1)} ${profile.education[0]?.startYear} (month ${profile.education[0]?.startMonth})`,
-        degree_end_or_graduation: `${monthName(profile.education[0]?.gradMonth ?? 1)} ${profile.education[0]?.gradYear} (month ${profile.education[0]?.gradMonth})`,
+        degree_start: degreeDate(profile.education[0]?.startMonth, profile.education[0]?.startYear),
+        degree_end_or_graduation: degreeDate(profile.education[0]?.gradMonth, profile.education[0]?.gradYear),
       },
       /** What the candidate has done, so a count or a yes/no about it is answered from the record and not guessed. */
       background: {
@@ -258,6 +258,9 @@ const SALARY_LABEL = /salary|compensation|desired pay|expected pay|pay (rate|ran
 const EDUCATION_NEIGHBOUR = /school|university|college|degree|field of study|major|education|graduat|start date|end date/i;
 const DATE_LABEL = /^(start|end)\s*(date|month|year)?$/i;
 
+/** A degree date as the writer sees it: "May 2027 (month 5)", or "2027 (month not given)" when the profile has only the year. */
+const degreeDate = (m: number | undefined, y: number | undefined) => (y === undefined ? "not given" : m ? `${monthName(m)} ${y} (month ${m})` : `${y} (month not given)`);
+
 /**
  * A Start Date or End Date select that sits right after education fields is
  * the degree's dates. That is a fact from the profile, so it is resolved in
@@ -276,13 +279,15 @@ export function educationDatePlan(f: DumpedField, previous: DumpedField[], profi
   const looksLikeYears = labels.filter((l) => /^(19|20)\d\d$/.test(l)).length >= Math.max(2, labels.length / 2);
   const looksLikeMonths = labels.some((l) => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(l)) || labels.filter((l) => /^(0?[1-9]|1[0-2])$/.test(l)).length >= 12;
   let opt: { value: string; label: string } | undefined;
+  // A month the profile does not have is the candidate's to give: never guessed.
+  if (looksLikeMonths && !looksLikeYears && !month) return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} month is not in the profile` };
   if (looksLikeYears) opt = f.options.find((o) => o.label.trim() === String(year) || o.value === String(year));
-  else if (looksLikeMonths) {
+  else if (looksLikeMonths && month) {
     const name = monthName(month).toLowerCase();
     opt = f.options.find((o) => o.label.trim().toLowerCase().startsWith(name.slice(0, 3)) || o.label.trim() === String(month) || o.label.trim() === String(month).padStart(2, "0") || o.value === String(month));
   }
   const base = { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required };
-  if (!opt) return { ...base, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} date, no matching option for ${monthName(month)} ${year}` };
+  if (!opt) return { ...base, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} date, no matching option for ${monthYearWords(month, year)}` };
   return { ...base, action: "fill", key: isStart ? "education_start_date" : "graduation_date", value: f.kind === "select" ? opt.value : opt.label, optionLabel: opt.label, confidence: 1, note: "degree date from the profile" };
 }
 

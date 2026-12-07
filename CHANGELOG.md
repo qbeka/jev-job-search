@@ -11,6 +11,12 @@ changed for a person using the tool and what changed for a contributor.
 
 ## [Unreleased]
 
+### Changed
+- `education[].startMonth` and `gradMonth` are optional, since many resumes
+  give only years. A form that asks for the month is left for the candidate,
+  a date asked as one value is given as the year, and a month is never
+  assumed.
+
 ### Fixed
 - A school list that does not have the candidate's school is answered "Other"
   when it offers that choice. Greenhouse lists rarely have colleges outside
