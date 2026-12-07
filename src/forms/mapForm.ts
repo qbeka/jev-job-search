@@ -351,11 +351,14 @@ export function isSlotChoice(f: DumpedField): boolean {
 const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
 
 /**
- * Other wordings a list may know a planned value by. Today that is the field of study, whose other
- * names the profile gives. Only a list gets them: a box that takes any text is given the profile's own word.
+ * Other wordings a list may know a planned value by: the field of study's other names from the profile, and
+ * "Other" for a school list that does not have the candidate's school, which is what that choice is for (seen
+ * live: Greenhouse school lists rarely have colleges outside North America). Only a list gets them: a box that
+ * takes any text is given the profile's own word.
  */
 export function alternatesFor(p: Pick<PlannedField, "key" | "kind">, profile: Profile): { alternates?: string[] } {
-  const also = p.key === "major" && p.kind === "combobox" ? profile.education[0]?.fieldAlso : undefined;
+  if (p.kind !== "combobox") return {};
+  const also = p.key === "major" ? profile.education[0]?.fieldAlso : p.key === "school" ? ["Other"] : undefined;
   return also?.length ? { alternates: also } : {};
 }
 

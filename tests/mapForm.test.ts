@@ -357,7 +357,8 @@ describe("a field of study a list knows by another name", () => {
   it("is offered to a list under the names the profile gives, and to nothing else", () => {
     expect(alternatesFor({ key: "major", kind: "combobox" }, withAlso)).toEqual({ alternates: ["Computer Science"] });
     expect(alternatesFor({ key: "major", kind: "text" }, withAlso)).toEqual({});
-    expect(alternatesFor({ key: "school", kind: "combobox" }, withAlso)).toEqual({});
+    expect(alternatesFor({ key: "school", kind: "combobox" }, withAlso)).toEqual({ alternates: ["Other"] });
+    expect(alternatesFor({ key: "school", kind: "text" }, withAlso)).toEqual({});
     expect(alternatesFor({ key: "major", kind: "combobox" }, { ...profile, education: [{ ...first, fieldAlso: undefined }] } as typeof profile)).toEqual({});
   });
 });

@@ -11,6 +11,11 @@ changed for a person using the tool and what changed for a contributor.
 
 ## [Unreleased]
 
+### Fixed
+- A school list that does not have the candidate's school is answered "Other"
+  when it offers that choice. Greenhouse lists rarely have colleges outside
+  North America, so these forms were held for a person to finish.
+
 ## [1.8.0] - 2026-12-03
 
 ### Added
