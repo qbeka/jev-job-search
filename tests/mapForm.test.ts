@@ -170,6 +170,14 @@ describe("educationDatePlan", () => {
     expect(educationDatePlan(field({ id: "e", kind: "select", label: "End Date", options: [{ value: "x", label: "April" }, { value: "y", label: "May" }] }), [degree], profile)).toMatchObject({ action: "fill", value: "x", optionLabel: "April" });
     expect(educationDatePlan(field({ id: "ey", kind: "select", label: "End Date", options: years }), [degree], profile)).toMatchObject({ action: "fill", value: "2027" });
   });
+  it("with only years in the profile, gives the year and leaves a month select to the candidate", () => {
+    const yearsOnly = { ...profile, education: [{ ...profile.education[0]!, startMonth: undefined, gradMonth: undefined }] } as typeof profile;
+    expect(educationDatePlan(field({ id: "m", kind: "select", label: "Start Date", options: months }), [school, degree], yearsOnly)).toMatchObject({ action: "review", value: null });
+    expect(educationDatePlan(field({ id: "y", kind: "select", label: "Start Date", options: years }), [school, degree], yearsOnly)).toMatchObject({ action: "fill", value: "2024" });
+    expect(valueFor(yearsOnly, "graduation_date")).toBe("2027");
+    expect(valueFor(yearsOnly, "graduation_month")).toBeNull();
+    expect(valueFor(yearsOnly, "graduation_year")).toBe("2027");
+  });
   it("leaves job start dates and unrelated selects to JEV", () => {
     expect(educationDatePlan(field({ id: "j", kind: "select", label: "Start Date", options: months }), [field({ label: "Phone" })], profile)).toBeNull();
     expect(educationDatePlan(field({ id: "k", kind: "select", label: "Country", options: years }), [degree], profile)).toBeNull();

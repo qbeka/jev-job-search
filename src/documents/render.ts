@@ -25,7 +25,7 @@ export const prettyMonth = (s: string) => {
 };
 const span = (start: string, end: string, current: boolean) => `${prettyMonth(start)} to ${current ? "present" : prettyMonth(end)}`;
 
-const monthYear = (month: number, year: number) => `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1] ?? ""} ${year}`.trim();
+const monthYear = (month: number | undefined, year: number) => `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(month ?? 0) - 1] ?? ""} ${year}`.trim();
 
 /** Everything a resume template may print, already in words: dates as "May 2026", the contact line joined. */
 export function resumeView(profile: Profile, t: Tailored): View {

@@ -52,9 +52,10 @@ export const ProfileSchema = z.object({
         /** Other names the same field goes by, tried in this order on a list that does not have `field` ("Computer Science" for "Computing Science"). A box that takes any text still gets `field`. */
         fieldAlso: z.array(z.string()).optional(),
         minor: z.string().optional(),
-        startMonth: z.number().int().min(1).max(12),
+        /** Optional: many resumes give only years. A form that asks for the month is then left for the candidate. */
+        startMonth: z.number().int().min(1).max(12).optional(),
         startYear: z.number().int(),
-        gradMonth: z.number().int().min(1).max(12),
+        gradMonth: z.number().int().min(1).max(12).optional(),
         gradYear: z.number().int(),
         status: z.enum(["in_progress", "completed", "transferred"]),
         gpa: z
@@ -200,4 +201,9 @@ export const MONTHS = [
 
 export function monthName(m: number): string {
   return MONTHS[m - 1] ?? String(m);
+}
+
+/** "May 2027", or "2027" when the month is not known: a month is never assumed. */
+export function monthYearWords(m: number | undefined, year: number): string {
+  return m ? `${monthName(m)} ${year}` : String(year);
 }
