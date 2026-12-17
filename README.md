@@ -26,6 +26,27 @@ reads every answer back from the page, and sends only what you approve.
 </p>
 <p align="center"><sub>An illustration of what a run prints. The companies are made up; the person is the one in <code>data/profile.example.json</code>.</sub></p>
 
+## **Website & Autofill Extension**
+
+[![Apply to jobs in seconds with Zapply.](apply-faster-banner.png)](https://app.zapply.jobs/onboarding/?ref=github-cta-qbeka)
+
+Explore Zapply’s website and check out:
+
+- Our Chrome extension, which autofills job applications in seconds.
+- A dedicated job board featuring the latest openings across various roles.
+- User accounts with multiple profiles for different resume types and roles.
+- Job application tracking with streaks and commitment awards.
+
+Experience an advanced career journey with us! 🚀
+
+<p align="center">
+  <a href="https://app.zapply.jobs/onboarding/?ref=github-cta-qbeka">
+    <img src="get-started-button.png" alt="Visit Zapply" width="700">
+  </a>
+</p>
+
+<p align="right"><sub>Sponsored by Zapply</sub></p>
+
 ## What this is
 
 An open-source job application tool for students and new graduates applying to software roles anywhere: it reads which country each posting is in and skips the ones you cannot work in. You talk to it through a coding agent ([Claude Code](https://claude.com/claude-code) by default, Codex if you prefer), and it does the paperwork:
