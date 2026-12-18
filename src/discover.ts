@@ -192,7 +192,8 @@ export function mergeDecided(current: QueueEntry[], decided: Decided[], since?: 
     return e;
   });
   const seen = new Set(entries.map((e) => e.job.id));
-  for (const e of current) if (!seen.has(e.job.id) && (CARRIED_OVER.includes(e.status) || (!!since && e.updatedAt > since))) entries.push(e);
+  // A job queued by hand stays even when no list shows it: it came from a link, not from the search.
+  for (const e of current) if (!seen.has(e.job.id) && (CARRIED_OVER.includes(e.status) || (e.byHand && e.status === "queued") || (!!since && e.updatedAt > since))) entries.push(e);
   return sortEntries(entries);
 }
 

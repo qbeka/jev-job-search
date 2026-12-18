@@ -55,7 +55,7 @@ const SYSTEM = [
 ].join("\n");
 
 /** Everything about the candidate that is the same for every job: the voice guide, the facts and the starting drafts. */
-export function candidateContext(profile: Profile): Record<string, unknown> {
+export function candidateContext(profile: Profile, { demographics = true }: { demographics?: boolean } = {}): Record<string, unknown> {
   const ctx = answerContext(profile, null, "");
   return {
     voice_rules: ctx.voice,
@@ -73,7 +73,7 @@ export function candidateContext(profile: Profile): Record<string, unknown> {
         country: profile.address.country,
       },
       spokenLanguages: profile.spokenLanguages,
-      demographics: profile.demographics,
+      ...(demographics ? { demographics: profile.demographics } : {}),
       preferences: profile.preferences,
       workAuthorization: profile.workAuthorization,
     },

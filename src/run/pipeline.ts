@@ -501,7 +501,7 @@ async function walk(jev: JevClient, profile: Profile, e: QueueEntry, first: Fill
       r = await resolvePage(jev, profile, e, r, true);
     }
     if (!shouldAdvance(r)) return r;
-    r = await nextPage(jev, forJob(profile, e), asJob(e), { dry: o.dry });
+    r = await nextPage(jev, forJob(profile, e), asJob(e), { dry: o.dry, submit: o.submit });
   }
 }
 
