@@ -16,8 +16,24 @@ changed for a person using the tool and what changed for a contributor.
   give only years. A form that asks for the month is left for the candidate,
   a date asked as one value is given as the year, and a month is never
   assumed.
+- `resume --checks-only` picks up only forms that wait for an emailed code
+  or a robot check, and lists the rest (a sign-in, for one) for the person
+  to run. The skills use it, so an agent never carries on into a sign-in.
+- The demographic answers go to JEV only for a form page that asks a
+  self-identification question, and never to the resume and cover-letter
+  writer.
 
 ### Fixed
+- A job queued by hand (a link given to `apply`) stays queued through a
+  new `discover`. Before, the search rated it again and could drop it.
+- A run without `--submit` now checks for a last Next button on every
+  page, not only in a rehearsal, so a board that sends on its last Next
+  is stopped before it, with the form left open for the person.
+- `tailor` reports the cost of this run only, not of the whole day.
+- The skills no longer show `--submit` as the default, merge into an
+  existing profile instead of replacing it, never offer `accounts
+  password --terminal`, and say "the jev folder" where "the repo root"
+  was ambiguous.
 - A school list that does not have the candidate's school is answered "Other"
   when it offers that choice. Greenhouse lists rarely have colleges outside
   North America, so these forms were held for a person to finish.
