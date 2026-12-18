@@ -296,10 +296,11 @@ const pageSignature = (d: FieldsDump) => `${d.url.split("#")[0]}\n${d.fields.map
  * Next button is clicked, once. If the form does not move, what the page says is reported and the
  * form is held. If the click turns out to have sent the application, the report says so.
  *
- * In a rehearsal the button is clicked only when JEV agrees that the form goes on, so that a
- * rehearsal does not send a form whose last button happens to be called Continue.
+ * In a rehearsal, and in any run that was not asked to send, the button is clicked only when JEV
+ * agrees that the form goes on, so that such a run does not send a form whose last button happens
+ * to be called Continue.
  */
-export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts: { dry: boolean }): Promise<FillReport> {
+export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts: { dry: boolean; submit?: boolean }): Promise<FillReport> {
   const r = loadReport(job.id);
   const { dump: before, plan } = loadPlan(job.id);
   const next = pickNext(plan.submitSelectors);
@@ -308,9 +309,9 @@ export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts:
   const hold = (reason: string): FillReport => saveReport({ ...r, ready: false, reason, stuck: reason, failed: [...r.failed, { selector: next.selector, label: next.text, why: reason }] });
   const page = await pageFor(job.id);
   try {
-    if (opts.dry) {
+    if (opts.dry || !opts.submit) {
       const state = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), r.url, job.id);
-      if (state.hasMorePages < 0.5) return hold(`could not tell that "${next.text}" leads to another page and does not send the form, so the rehearsal stopped here`);
+      if (state.hasMorePages < 0.5) return hold(`could not tell that "${next.text}" leads to another page and does not send the form, so the ${opts.dry ? "rehearsal" : "run"} stopped here${opts.dry ? "" : ": check the page, then press it yourself"}`);
     }
     await page.writesSettled(BROWSER.saveMs);
     const was = pageSignature(before);

@@ -57,7 +57,8 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
         spoken_languages: profile.spokenLanguages,
         notes: profile.facts,
       },
-      demographics: profile.demographics,
+      // Sensitive answers go to the model only for a page that asks about them.
+      demographics: fields.some(asksDemographics) ? profile.demographics : "not asked on this page",
       preferences: profile.preferences,
       /** The candidate's own answers to recurring questions. They outrank any guess. */
       standing_answers: profile.answers,
@@ -121,6 +122,10 @@ const PREFERRED_NAME_BOX = /\b(i have|i use|i go by)\b[^.]{0,30}\b(preferred|dif
 const ROUTINE_AGREEMENT = /\b(privacy|true|accurate|correct|complete|information (?:i|provided|above)|data (?:protection|processing))/i;
 
 export type Category = "contact_other" | "authorization" | "sponsorship" | "agreement" | "general";
+
+/** A voluntary self-identification question: gender, race, veteran or disability status, age and the like. */
+const DEMOGRAPHIC_Q = /\b(gender|sex\b|pronoun|race\b|racial|ethnic|hispanic|latin[oax]|veteran|disab|sexual orientation|transgender|lgbt|date of birth|birth ?date|\bage\b|self[- ]identif|eeo|equal (employment )?opportunity|demographic)/i;
+export const asksDemographics = (f: Pick<DumpedField, "label" | "section" | "hint">): boolean => DEMOGRAPHIC_Q.test(`${f.label} ${f.section ?? ""} ${f.hint ?? ""}`);
 
 /** What kind of answer a field asks for, from its question. The kinds that must be true get stricter rules. */
 export function categoryOf(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">): Category {

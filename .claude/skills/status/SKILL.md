@@ -14,17 +14,21 @@ npx jev status
 npx jev doctor
 npx jev cost
 npx jev schedule status
+npx jev accounts
 ```
 
 Say, in this order and only what applies:
 
 1. **Sent**: today and in total.
 2. **Waiting for you**: each form, what it asks for, and that `/resume`
-   picks it up after they have done it in the tool's Chrome window.
+   picks it up after they have done it in the tool's Chrome window. A form
+   they sent by hand is recorded with `npx jev check <id>`.
 3. **Left for you**: how many are on the by-hand list, and the two or
    three most common reasons. `npx jev log --manual` lists them.
 4. **Queue**: how many jobs are ready to apply to, and how old the search
-   is. Offer `/discover` when it is more than a day old.
+   is. Offer `/discover` when it is more than a day old. Jobs the user
+   queued by hand (a link given to `apply`, or another tool) stay queued
+   through a new search.
 5. **Accounts and the daily run**: one line each, only if set up.
 6. **Cost**: what JEV has cost. Claude runs on their subscription.
 7. **Next step**: the one thing `doctor` names, as a slash command where

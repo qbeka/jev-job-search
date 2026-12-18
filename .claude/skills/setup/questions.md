@@ -15,7 +15,7 @@ part F.
 | The email address employers should write to | `email` |
 | Your phone number and its country code | `phone.national` (digits only), `phone.countryCode` |
 | Your full mailing address: street, city, province or state, postal code, country | `address` |
-| Your date of birth (optional; a few forms ask) | `dateOfBirth` |
+| Your date of birth (optional; a few forms ask) | `dateOfBirth`, as YYYY-MM-DD |
 | Your LinkedIn, GitHub, and personal site or portfolio | `links` |
 
 ## B. Your education
@@ -67,6 +67,11 @@ their status, they should check before applying.
 Many forms ask these. Each one is optional. Record "Prefer not to say" (or
 `decline` for the yes/no ones) if the user does not want to answer.
 
+Tell the user where these answers go before asking: into the form boxes
+that ask for them, and to JEV (the model at TypeSafe or OpenRouter) when a
+form page asks a self-identification question, so it can pick the matching
+option. "Decline" keeps an answer out of both.
+
 | Ask | Goes in |
 |---|---|
 | Gender | `demographics.gender` |
@@ -83,9 +88,12 @@ Questions that come back on form after form. Each becomes one entry in
 `answers`: the question as you would recognise it, and how the user wants
 it answered. Write the answer in the user's words.
 
-1. Pay. Is there a number or a range you want to give? If not, the tool
-   leaves pay boxes empty, and writes `preferences.salaryIfRequired`
-   ("Negotiable" unless you choose other words) when a box is required.
+1. Pay. Is there a number or a range you want to give? If yes, it becomes
+   a standing answer in `answers` (the pay question, and their number).
+   `preferences.salaryExpectation` stays empty: the tool never volunteers a
+   number on its own. If not, the tool leaves pay boxes empty, and writes
+   `preferences.salaryIfRequired` ("Negotiable" unless you choose other
+   words) when a box is required.
    Also ask: when a form asks whether a stated rate or range is acceptable,
    is the answer yes?
 2. How did you hear about the job? (`preferences.howDidYouHear`, and a
@@ -113,6 +121,19 @@ it answered. Write the answer in the user's words.
     its path goes in `transcript.path`. If not, such forms are left for you.
 15. Anything you never want the tool to say or to answer for you.
 
-Two choices are fixed in this version, so tell the user and do not ask:
-the tool never writes a cover letter and never gives references. It skips
-jobs that require either.
+16. Cover letters: should the tool skip a form that requires one
+    (`preferences.coverLetter: "never"`), or write one for that job whenever
+    a form has a box for one (`"when_asked"`, slower per job; `/tailor`
+    shows what it writes)?
+
+One choice is fixed in this version, so tell the user and do not ask: the
+tool never gives references (`preferences.references: "skip"`). It skips
+jobs that require them.
+
+## Set by you, not asked
+
+- `resume.path`: the absolute path of `documents/resume.pdf`;
+  `resume.filename`: the name employers see, such as `First_Last_Resume.pdf`.
+- `address.regionCode` and `address.countryCode`: the two-letter codes for
+  the region and country the user gave (`ON`, `CA`; `CA`, `US`).
+- `preferences.references`: `"skip"`.

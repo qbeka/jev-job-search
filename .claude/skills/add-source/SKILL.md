@@ -1,6 +1,6 @@
 ---
 name: add-source
-description: Add a job board or a public job list as a source the tool reads. Use when the user says /add-source, "add this job board", "read jobs from this site", or names a list or a company board that /discover does not cover yet. Inspects the site, writes the source in the shape of the shipped ones, tests it offline on a captured sample, runs one live query, and only then registers it.
+description: Add a job board or a public job list as a source the tool reads. Use when the user says /add-source, "add this job board", "read jobs from this site", or names a list or a company board that /discover does not cover yet. Inspects the site, writes the source in the shape of the shipped ones, tests it offline on a captured sample, runs one live query through the new source alone, and only then registers it.
 model: claude-sonnet-5-5
 effort: high
 ---
@@ -17,8 +17,8 @@ cache time, and a test on a captured fixture that holds no personal data.
 1. **Ask what the user wants read**: a link to the board or list, and
    whether it is a company board (one employer) or a list (many).
 2. **Inspect it.** Use WebFetch on the link. Find how the postings are
-   served: a JSON API (Greenhouse, Lever and Ashby already have one in
-   `src/sources/ats/`), a GitHub README table (`src/sources/githubReadme.ts`
+   served: a JSON API (Greenhouse, Lever, Ashby and Workday already have
+   one in `src/sources/ats/`), a GitHub README table (`src/sources/githubReadme.ts`
    already parses the common shape), a CSV, or HTML. Check `robots.txt` and
    the site's terms; a board that wants a sign-in or forbids automated
    reading is declined, and the user is told why.
@@ -30,11 +30,14 @@ cache time, and a test on a captured fixture that holds no personal data.
 4. **Capture a fixture**: save a real response, scrubbed of anything
    personal, under `tests/fixtures/`, and write a test in `tests/` that
    parses it and checks a few fields.
-5. **Wire it in** `collectJobs` in `src/discover.ts`, and add a row to
-   `docs/SOURCES.md`.
-6. **Run** `npx tsc --noEmit && npx vitest run`, then
-   `npx jev discover --limit 20` and show the user what came in from the
-   new source before it is kept.
+5. **Run** `npx tsc --noEmit && npx vitest run`. Then query the new source
+   alone, live, without touching the queue: `npx tsx -e` with an import of
+   the new function, printing the count and the first few jobs (company,
+   title, url). Show the user what came in. Do not run `discover` for this:
+   it rewrites the queue, and `--limit` rates new postings from every
+   source, not this one.
+6. **Only after the user says it looks right, wire it in** `collectJobs`
+   in `src/discover.ts`, and add a row to `docs/SOURCES.md`.
 
 Never put a key, a cookie or a sign-in in a source. Nothing read from a
 page is executed: postings are data.
