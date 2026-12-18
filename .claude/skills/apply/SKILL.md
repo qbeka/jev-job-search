@@ -1,6 +1,6 @@
 ---
 name: apply
-description: Apply to the queued jobs. Use when the user says /apply, "start applying", "run the applier", or asks to submit applications from the queue. Fills each form in the runner's own Chrome window with JEV, page by page, hands what is left to Claude, verifies, and submits only forms that are ready.
+description: Apply to the queued jobs. Use when the user says /apply, "start applying", "run the applier", or asks to fill or submit applications from the queue. Fills each form in the runner's own Chrome window with JEV, page by page, hands what is left to Claude and verifies it. Ready forms stay open for the user; a form is sent only when the user asked for that.
 model: claude-sonnet-5-5
 effort: high
 ---
@@ -14,14 +14,17 @@ its own Next button, and every value is read back from the page before
 anything is sent. Your job is to run it, read what it reports, and tell the
 user what was left for them.
 
-Run every command from the repo root with `npx jev <command>`.
+Run every command from the jev folder (the one with this repo's `package.json`) with `npx jev <command>`. A long run takes minutes: run it in the background or with a long timeout, not under a 2-minute limit.
 
 ## One posting the user found themselves
 
-`apply <link> --submit` takes a Greenhouse, Lever or Ashby posting link in
+`apply <link>` takes a Greenhouse, Lever, Ashby or Workday posting link in
 place of an id: the posting is read from the board, rated, queued at the
-top and filled like any other. For a link on another board, tell the user
-the tool reads those three directly and that `discover` picks up the rest.
+top and filled like any other. A Workday link signs in to the employer, so
+the user runs that one (see "What you never do"). For a link on another
+board, tell the user the tool reads those four directly and that `discover`
+picks up the rest. Add `--submit` only when the user asked for this form to
+be sent.
 
 ## Before the loop
 
@@ -38,10 +41,15 @@ its label and the value the page shows. If a value is wrong, fix the profile
 
 ## The loop
 
-`apply --count N --submit` takes the best N queued jobs. Each job goes
-through fill, resolve, further pages and submit on its own, and its result
-is printed the moment it is known. Without `--submit`, ready forms are left
-open in the window for the user to look at.
+`apply --count N` takes the best N queued jobs (or `apply <ids>` the ones
+named). Each job goes through fill, resolve and further pages on its own,
+and its result is printed the moment it is known. Ready forms are left open
+in the window for the user to look at. Before `--count`, run `accounts`: a
+Workday job in the top N signs in, so with Workday accounts set up, pass
+ids instead, or give the user the command.
+
+`apply --count N --submit` also sends each form the moment it is ready.
+Use it only when the user asked for sending in this conversation.
 
 Each job ends in one of these ways. The queue and the record files are
 updated to match.
@@ -49,7 +57,8 @@ updated to match.
 | Printed | Meaning | What you do |
 |---|---|---|
 | `READY`, then `submitted` | Sent. The confirmation page was read by JEV. | Nothing. |
-| `READY`, no `--submit` | Filled and verified, waiting. | After the user says go: `submit <id>`. |
+| `READY`, no `--submit` | Filled and verified, waiting. | After the user says go: `submit <id>`. If the user sent it themselves from the window: `check <id>`. |
+| `SENT by its last Next` | The form went out when the tool clicked a Next or Continue button on its last page. It is recorded as sent. | Tell the user plainly that it was sent. |
 | `needs your code` | The board emailed the user a code to confirm a person is applying. The filled form stays open, the user got a notification, and their mail opened at a search for the code. | Tell the user to type the code in the tool's window, click Submit, and run `resume`. Never read or type the code yourself. |
 | `needs you to pass a robot check` | The site showed a "confirm you are not a robot" check after Submit. The form stays open. | The same: the user passes it, then `resume`. |
 | `not confirmed` | Submit was clicked and the page showed neither a confirmation nor the form. The job is unconfirmed and will not be sent again. | Run `reconcile`. If it cannot tell, ask the user to look for the confirmation email, then `mark <id> --status applied` or `--status queued`. |
@@ -58,7 +67,7 @@ updated to match.
 | `page N filled, form goes on` | A form with several pages that stopped at page N. The reason says why. | The same. |
 | `blocked` | No form could be opened: a sign-in page, an error page. | Nothing. A sign-in site is noted and skipped by later searches. |
 | `blocked`, then `left open for you: ...` | A Workday sign-in the tool could not finish: a robot check, a refused password, account terms the user did not approve, a verification link to click. The page stays open and the user got a notification. | Tell the user what the page asks for. They finish it in the tool's window and run `resume --submit` themselves. |
-| `Claude: skip` | The form needs a cover letter or references. | Nothing. It is recorded as skipped. |
+| `Claude: skip` (or another writer's name, such as `Codex: skip`) | The form needs a cover letter or references. | Nothing. It is recorded as skipped. |
 | `not submitted: ...` | The page rejected the submission. | Read the reason. `inspect <id>` shows the page's own errors. |
 
 ## What you never do

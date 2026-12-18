@@ -10,7 +10,8 @@ effort: high
 The user should need to do four things: give you their resume, answer your
 questions, paste one key into a file, and say "go". You do everything else.
 
-Run every command from the repo root. After each step run
+Run every command from the jev folder (the repo root, when jev is cloned on
+its own). After each step run
 `npx jev doctor --json`. It lists what is in place and names the
 next thing to do, so you never have to guess where you are. If the user
 stops halfway and comes back, start from what `doctor` says.
@@ -49,6 +50,11 @@ overwrite what the user confirmed.
 Build `data/profile.json` in the shape of `data/profile.example.json`.
 The schema is `src/profile/schema.ts`.
 
+If `data/profile.json` already exists (a second run of setup), read it
+first. Merge what is new into it, show the user each field that would
+change, and write the file only after their yes. Never replace a fact the
+user confirmed with one from a document.
+
 1. Fill in everything the resume states: name, contact details, links,
    education, each job and project with its bullets, skills.
 2. Ask the user what the resume does not state. The full list is in
@@ -67,6 +73,7 @@ Rules for this step:
 
 - Never invent or round a fact. If you are not sure, ask.
 - Never guess a demographic answer. Every one of them can be declined.
+  Before part F, tell the user where those answers go (questions.md says).
 - `resume.path` is the absolute path of `documents/resume.pdf`.
 - These files are git-ignored. Never commit them and never paste their
   contents into a file that is tracked.
@@ -93,13 +100,17 @@ months.
    https://console.typesafe.ai/keys (TypeSafe, who make JEV) or
    https://openrouter.ai/keys (OpenRouter, who resell it). The model and
    the price are the same.
-2. Run `cp .env.example .env`, then `open -e .env` so the file opens in a
-   text editor.
+2. Run `cp -n .env.example .env`. `-n` never copies over a `.env` that is
+   already there, which may hold a key. Then, on a Mac, `open -e .env` opens
+   it in a text editor; elsewhere, give the user the file's full path to
+   open in their own editor. Never open or read `.env` yourself.
 3. Ask them to paste a TypeSafe key after `TYPESAFE_API_KEY=`, or an
    OpenRouter key after `OPENROUTER_API_KEY=`, save, and tell you when it
    is done.
 4. Run `npx jev doctor --online`. It makes one tiny JEV call and
-   one tiny Claude call to prove both work.
+   one tiny Claude call to prove both work. If the JEV call fails, say what
+   it printed: a refused key means the key was pasted wrong or after the
+   wrong name; a payment error means the account has no credit yet.
 
 Never ask the user to paste the key into the chat, and never print it. If
 they paste it into the chat anyway, tell them to delete that key where they
@@ -112,6 +123,10 @@ as a short table: score, company, role, location, date posted. Say how many
 jobs are queued and name the main reasons jobs were skipped
 (`npx jev status`).
 
+If nothing is queued, do not move on to the rehearsal. Show the skip
+reasons and ask the user which preference to change in the profile
+(locations, `roleTypes`, `avoidCompanies`), then run `discover` again.
+
 If the user wants other locations or kinds of roles than the ranking
 prefers, the settings are in `src/config.ts` (`LOCATION_MULTIPLIER`,
 `FIT_WEIGHTS`, `DISCOVER`).
@@ -119,7 +134,10 @@ prefers, the settings are in `src/config.ts` (`LOCATION_MULTIPLIER`,
 ## 7. Rehearse
 
 1. Run `npx jev apply --dry --count 3`. A Chrome window opens,
-   three forms are filled, nothing is sent, and the tabs close.
+   three forms are filled, nothing is sent, and the tabs close. If
+   `npx jev accounts` shows Workday is allowed, pass three ids of jobs on
+   Greenhouse, Lever or Ashby instead (`npx jev apply --dry <id> <id> <id>`):
+   a Workday rehearsal signs in.
 2. Show the user every answer, grouped by form. Point out anything the tool
    held and why.
 3. For each answer the user corrects, change the profile: a fact, or a

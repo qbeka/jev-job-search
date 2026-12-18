@@ -25,7 +25,8 @@ If `data/profile.json` does not exist, this is a first run: use the
    The full list of questions the profile answers is in
    [../setup/questions.md](../setup/questions.md).
 4. Run `npx jev doctor` again, then rehearse the form that was
-   wrong: `npx jev apply --dry <job id>`.
+   wrong: `npx jev apply --dry <job id>`. For a Workday job that rehearsal
+   signs in, so show the command in a `bash` block for the user to run.
 
 Things to know:
 
@@ -33,5 +34,7 @@ Things to know:
   forget its remembered answers, so the next run asks Claude again with the
   corrected facts. That is on purpose.
 - Anything not in `facts`, `experience`, `projects` or `answers` will never
-  appear in an application.
+  appear in a written answer. The other fields (contact, address,
+  education, work authorization, demographics) fill the matching boxes on
+  forms. Demographics go to JEV only for a page that asks about them.
 - These files are git-ignored. Never commit them.

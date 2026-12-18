@@ -37,6 +37,9 @@ question at a time:
 - Where may the jobs be? (Vancouver, the rest of Canada, remote, the
   United States, elsewhere.)
 - Internships, new-grad roles, or both?
+- Which job boards? (`greenhouse`, `lever`, `ashby`, `workday`; empty
+  means every board the tool fills. Leaving `workday` out keeps the run
+  from signing in at employers.)
 - Is there a fit score below which you would rather not apply? Show the
   spread in their queue (`npx jev queue`) so the number means something.
 - Any employers to leave out?

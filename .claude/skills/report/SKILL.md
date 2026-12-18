@@ -7,7 +7,7 @@ effort: low
 
 # /report: the dashboard
 
-Run from the repo root:
+Run from the jev folder:
 
 ```
 npx jev report --open
