@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isFormWrite } from "../src/browser/cdp.js";
 import { closestOptions, pickOption, sameItem } from "../src/browser/dropdowns.js";
 import { rightAlready, tookChoice } from "../src/browser/fill.js";
-import { askAgain } from "../src/run/pipeline.js";
+import { askAgain, stillOpenReason } from "../src/run/pipeline.js";
 import { showsPicked } from "../src/util/dates.js";
 import { comparePages, fieldsBlamed, showsPlanned, isClean, isReady, pickNext, pickSubmit, notOnScreen, showsAnother, splitFailures } from "../src/browser/report.js";
 import type { FieldsDump } from "../src/forms/fields.js";
@@ -309,5 +309,18 @@ describe("one item of a list of several", () => {
     expect(sameItem(["TypeScript"], "Python")).toBeNull();
     expect(sameItem(["Python IDLE", "Python Scripting"], "Python")).toBeNull();
     expect(sameItem(["SQL Script", "SQL"], "SQL")).toBe("SQL");
+  });
+});
+
+describe("a form still open after Submit", () => {
+  it("says the site may run a hidden robot check when the page shows no error", () => {
+    const why = stillOpenReason([]);
+    expect(why).toMatch(/still open after Submit/);
+    expect(why).toMatch(/hidden robot check/);
+    expect(why).toMatch(/send it yourself/);
+  });
+  it("gives the page's own errors when it shows some", () => {
+    const why = stillOpenReason(["Phone is required"]);
+    expect(why).toBe("not sent: the form is still open after Submit (Phone is required)");
   });
 });
