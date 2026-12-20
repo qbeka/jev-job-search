@@ -114,7 +114,23 @@ export function loadQueue(file = PATHS.queue): QueueFile {
   // An id is derived from the posting, so it is recomputed on load: a queue written by an older
   // version keeps every status, and an applied job can never come back as a new one.
   for (const e of parsed.data.entries) e.job.id = jobId(e.job.url);
+  parsed.data.entries = oneEntryPerId(parsed.data.entries);
   return parsed.data;
+}
+
+/**
+ * Two entries that an older version kept apart (one posting linked two ways) get one id once the
+ * key learns the link. One stays: a sent one first, then one a run or a person settled, then the
+ * newest. A sent job must never come back as queued under its new id.
+ */
+export function oneEntryPerId(entries: QueueEntry[]): QueueEntry[] {
+  const rank = (e: QueueEntry) => (MAYBE_SENT.includes(e.status) ? 2 : KEPT_ON_REDISCOVERY.includes(e.status) ? 1 : 0);
+  const kept = new Map<string, QueueEntry>();
+  for (const e of entries) {
+    const other = kept.get(e.job.id);
+    if (!other || rank(e) > rank(other) || (rank(e) === rank(other) && e.updatedAt > other.updatedAt)) kept.set(e.job.id, e);
+  }
+  return entries.filter((e) => kept.get(e.job.id) === e);
 }
 
 /** Replaces the queue file whole, keeping the copy it replaces as queue.json.bak. */
