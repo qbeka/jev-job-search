@@ -54,3 +54,14 @@ export async function decidePageState(jev: JevClient, pageText: string, url: str
     requiresCoverLetter: (answers.requires_cover_letter as NoulAnswer).noul,
   };
 }
+
+/**
+ * What to do when the first read of a page found no form. An error page or an unrelated page is opened again,
+ * since boards answer bursts with those. A page that reads as an application form, though no form was found
+ * on it, is still drawing one, and is read again once it has had time to render.
+ */
+export function noFormNext(state: string): "reopen" | "reread" | null {
+  if (state === "error" || state === "other") return "reopen";
+  if (state === "application_form") return "reread";
+  return null;
+}

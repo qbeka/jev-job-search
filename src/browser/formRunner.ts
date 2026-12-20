@@ -9,7 +9,7 @@ import path from "node:path";
 import { BROWSER, FORM, MEMORY, RUN } from "../config.js";
 import { isApplicationForm, type DumpedField, type FieldsDump, type FillPlan } from "../forms/fields.js";
 import { gateAnswer, hasChoosableOptions, mapForm } from "../forms/mapForm.js";
-import { decidePageState } from "../forms/pageState.js";
+import { decidePageState, noFormNext } from "../forms/pageState.js";
 import type { JevClient } from "../jev/client.js";
 import { applyUrlFor, greenhouseFallbackUrl, type Job } from "../jobs/normalize.js";
 import type { Profile } from "../profile/schema.js";
@@ -101,10 +101,17 @@ export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: 
     if (!isForm(d) && !d.hasPassword) {
       // Job boards answer bursts with an error page. One unhurried second try settles most of them.
       const first = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), d.url, job.id);
-      if (first.state === "error" || first.state === "other") {
-        trace(`${job.company}: page looked like ${first.state}, retrying in ${BROWSER.retryAfterMs}ms`);
+      const again = noFormNext(first.state);
+      if (again) {
+        trace(`${job.company}: page looked like ${first.state}, ${again === "reopen" ? "opening it again" : "reading it again"} in ${BROWSER.retryAfterMs}ms`);
         await sleep(BROWSER.retryAfterMs);
-        d = await openForm(page, job);
+        if (again === "reopen") d = await openForm(page, job);
+        else {
+          // The page reads as a form but none was found: a script-drawn form (Ashby, Greenhouse) had not rendered yet.
+          await settle(page);
+          await install(page);
+          d = await dump(page);
+        }
       }
     }
     // A password box means a sign-in or account page. Nothing is typed into it. The job is left for the person.

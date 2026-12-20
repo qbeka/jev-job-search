@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { JEV } from "../src/config.js";
-import { decidePageState } from "../src/forms/pageState.js";
+import { decidePageState, noFormNext } from "../src/forms/pageState.js";
 import type { JevClient } from "../src/jev/client.js";
 
 describe("decidePageState", () => {
@@ -24,5 +24,14 @@ describe("decidePageState", () => {
     expect(seen.startsWith("About the role.")).toBe(true);
     expect(seen.endsWith("A verification code was sent to you.")).toBe(true);
     expect(seen.length).toBeLessThanOrEqual(JEV.maxPageTextChars + 10);
+  });
+});
+
+describe("a page with no form found on the first read", () => {
+  it("opens an error or unrelated page again, and reads a form still drawing itself again", () => {
+    expect(noFormNext("error")).toBe("reopen");
+    expect(noFormNext("other")).toBe("reopen");
+    expect(noFormNext("application_form")).toBe("reread");
+    for (const state of ["job_description", "submitted", "login_required", "closed"]) expect(noFormNext(state)).toBeNull();
   });
 });
