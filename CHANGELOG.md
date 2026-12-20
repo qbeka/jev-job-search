@@ -11,6 +11,8 @@ changed for a person using the tool and what changed for a contributor.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-20
+
 ### Changed
 - `education[].startMonth` and `gradMonth` are optional, since many resumes
   give only years. A form that asks for the month is left for the candidate,
@@ -37,6 +39,17 @@ changed for a person using the tool and what changed for a contributor.
 - A school list that does not have the candidate's school is answered "Other"
   when it offers that choice. Greenhouse lists rarely have colleges outside
   North America, so these forms were held for a person to finish.
+- A page that reads as an application form, though no form was found on
+  it, is read again once it has had time to draw itself. Script-drawn forms
+  on Ashby and Greenhouse ended as "no form found" about 25 times a week.
+- Jobvite postings are keyed by their own id, and their `nl` and `fr` display
+  flags are dropped, so one posting linked two ways is queued once. A queue
+  that already held it twice keeps one entry, a sent one first.
+- A form still open after Submit with no error on the page says the site may
+  run a hidden robot check and that the person should send it from the job
+  link. Nothing tries to pass the check.
+- Slow Windows test runners get a longer test timeout, so CI stops failing
+  on file-writing tests that pass in under a second elsewhere.
 
 ## [1.8.0] - 2026-12-03
 
