@@ -330,7 +330,7 @@ function submitAndRecordOnSite(jev: JevClient, id: string, force: boolean, keepO
         console.log(`  page: ${r.excerpt}`);
         if (r.state === "application_form" && (r.errors.length > 0 || r.formStillOpen)) {
           // The form is still there with its Submit control: the click did not send it.
-          record(id, "needs_review", `not sent: the form is still open after Submit${r.errors.length ? ` (${r.errors.slice(0, 3).join("; ").slice(0, 160)})` : ""}`);
+          record(id, "needs_review", stillOpenReason(r.errors));
           await close();
           return false;
         }
@@ -358,6 +358,17 @@ function submitAndRecordOnSite(jev: JevClient, id: string, force: boolean, keepO
 }
 
 /**
+ * Why a form that was submitted and stayed open is left for the person. With errors on the page, the
+ * errors say what is wrong. With none, the site most often runs a check the tool cannot see or pass
+ * (an invisible robot check), so the person is told to send it themselves. Nothing tries to pass it.
+ * The hosted app matches "still open after Submit": keep those words.
+ */
+export function stillOpenReason(errors: readonly string[]): string {
+  if (errors.length) return `not sent: the form is still open after Submit (${errors.slice(0, 3).join("; ").slice(0, 160)})`;
+  return "not sent: the form is still open after Submit, with no error shown. The site may run a hidden robot check, so send it yourself from the job link";
+}
+
+/**
  * Settles a job whose Submit was clicked with no confirmation seen, by reading what its tab shows
  * now. A confirmation records the application. The form itself, still open, means it was not sent.
  * Anything else, or no tab, proves nothing, and the job stays unconfirmed for the person to settle.
@@ -371,7 +382,7 @@ export async function reconcile(jev: JevClient, id: string): Promise<"applied" |
     return "applied";
   }
   if (r.state === "application_form" && r.formStillOpen) {
-    record(id, "needs_review", "not sent: the form is still open after Submit");
+    record(id, "needs_review", stillOpenReason([]));
     await closeJobTab(id);
     return "not_sent";
   }
