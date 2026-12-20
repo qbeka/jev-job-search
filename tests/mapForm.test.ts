@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProfileSchema } from "../src/profile/schema.js";
 import { PROFILE_KEYS, profileFacts, valueFor } from "../src/profile/fieldKeys.js";
-import { alternatesFor, datePart, approvesAgreements, authForCountry, categoryOf, educationDatePlan, employmentDatePlan, fileBoxWants, gateAnswer, hasChoosableOptions, isSlotChoice, planField, questionsFor, sectionOf, valueForJob } from "../src/forms/mapForm.js";
+import { alternatesFor, asksDemographics, buildFormState, datePart, approvesAgreements, authForCountry, categoryOf, educationDatePlan, employmentDatePlan, fileBoxWants, gateAnswer, hasChoosableOptions, isSlotChoice, planField, questionsFor, sectionOf, valueForJob } from "../src/forms/mapForm.js";
 import { FieldsDump, isApplicationForm, type DumpedField } from "../src/forms/fields.js";
 import type { Job } from "../src/jobs/normalize.js";
 
@@ -383,5 +383,19 @@ describe("a date asked for in three boxes", () => {
   it("leaves alone a box that is not one of the three, and a value that is not a date", () => {
     expect(datePart("Start month and year", "May 2027")).toBeNull();
     expect(datePart("Month", "as soon as possible")).toBeNull();
+  });
+});
+
+describe("demographic answers go only where they are asked", () => {
+  it("knows a self-identification question", () => {
+    for (const label of ["Gender", "Are you Hispanic or Latino?", "Veteran status", "Disability status", "Sexual orientation", "Date of birth"]) expect(asksDemographics(field({ label }))).toBe(true);
+    for (const label of ["First name", "LinkedIn profile", "Message to the hiring team", "Package expectations"]) expect(asksDemographics(field({ label }))).toBe(false);
+  });
+  it("leaves them out of a page that does not ask", () => {
+    const dump = FieldsDump.parse({ url: "https://x", title: "", fields: [], submitSelectors: [], hasPassword: false });
+    const plain = buildFormState(profile, job(["Remote"]), dump, [field({ label: "First name" })]) as { candidate: { demographics: unknown } };
+    expect(plain.candidate.demographics).toBe("not asked on this page");
+    const eeo = buildFormState(profile, job(["Remote"]), dump, [field({ label: "Gender", kind: "select" })]) as { candidate: { demographics: unknown } };
+    expect(eeo.candidate.demographics).toEqual(profile.demographics);
   });
 });

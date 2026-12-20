@@ -145,6 +145,19 @@ describe("a search merged into the queue", () => {
     const refused = { ...walled, statusReason: "the board refused a second application: you recently applied to this company" };
     expect(entryFor(job(8), fit as never, null, refused)).toMatchObject({ status: "skipped", statusReason: refused.statusReason });
   });
+
+  it("keeps a job queued by hand queued, whether the search finds it again or not", () => {
+    const skip = { ...fit, decision: "skip" as const, skipReason: "not a software role" };
+    const current = [entry(1, { byHand: true }), entry(2, { byHand: true }), entry(3)];
+    // Job 1 is found again and rated as a skip; job 2 is on no list now; job 3 was queued by the search.
+    const merged = mergeDecided(current, [{ job: job(1), fit: skip as never, reason: null }]);
+    const by = new Map(merged.map((e) => [e.job.company, e]));
+    expect(by.get("Co1")).toMatchObject({ status: "queued", byHand: true });
+    expect(by.get("Co2")).toMatchObject({ status: "queued", byHand: true });
+    expect(by.has("Co3")).toBe(false);
+    // Once a run settles it, the usual rules hold.
+    expect(entryFor(job(1), skip as never, null, entry(1, { byHand: true, status: "applied" })).status).toBe("applied");
+  });
 });
 
 describe("a search that ends while another process is working on the queue", () => {

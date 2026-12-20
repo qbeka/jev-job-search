@@ -284,6 +284,7 @@ program
   .option("--fresh", "write again even when documents for this job exist")
   .option("--open", "open each PDF when it is written")
   .action(async (ids: string[], o: { cover?: boolean; fresh?: boolean; open?: boolean }) => {
+    const began = new Date().toISOString();
     const profile = loadProfile();
     const entries = loadQueue().entries.filter((e) => ids.includes(e.job.id));
     for (const id of ids) if (!entries.some((e) => e.job.id === id)) console.log(`${id}  not in the queue`);
@@ -302,7 +303,7 @@ program
     }
     console.log(`
 Cost of this run
-${formatCost(loadCost(new Date(Date.now() - 60 * 60 * 1000).toISOString()))}`);
+${formatCost(loadCost(began))}`);
   });
 
 program
@@ -417,12 +418,16 @@ program
   .command("resume [ids...]")
   .description("Watch the forms that were left open for you while you finish them (an emailed code, a robot check, a sign-in), and record each application when its confirmation shows. Nothing is typed or clicked for you. A form you signed in to is then filled like any other")
   .option("--submit", "after a sign-in you finished: send each of those forms the moment it is ready")
-  .action(async (ids: string[], o: { submit?: boolean }) => {
+  .option("--checks-only", "only the forms waiting for an emailed code or a robot check; never a sign-in, and nothing is filled again. For an agent, which must not start a sign-in")
+  .action(async (ids: string[], o: { submit?: boolean; checksOnly?: boolean }) => {
     const jev = new JevClient();
     const sent: string[] = [];
     const signedIn: string[] = [];
     await inRun("resume", async () => {
-      const waiting = loadQueue().entries.filter((e) => (e.status === "awaiting_user_action" || e.status === "awaiting_email_verification") && (!ids.length || ids.includes(e.job.id)));
+      const all = loadQueue().entries.filter((e) => (e.status === "awaiting_user_action" || e.status === "awaiting_email_verification") && (!ids.length || ids.includes(e.job.id)));
+      const isCheck = (e: (typeof all)[number]) => e.status === "awaiting_user_action" && (e.waitingFor === "human_code" || e.waitingFor === "robot_check");
+      const waiting = o.checksOnly ? all.filter(isCheck) : all;
+      if (o.checksOnly) for (const e of all.filter((x) => !isCheck(x))) console.log(`${e.job.id}  ${e.job.company}: waits for ${waitingWords(e.waitingFor ?? "unknown")}; left for you. Run it yourself: npx jev resume ${e.job.id}`);
       if (!waiting.length) return console.log("No form is waiting for you.");
       let skip = false;
       if (process.stdin.isTTY) process.stdin.on("data", () => (skip = true));
@@ -432,7 +437,7 @@ program
         skip = false;
         const outcome = await resume(jev, e.job.id, { stop: () => skip });
         if (outcome === "applied") sent.push(e.job.id);
-        if (outcome === "signed_in" || outcome === "retry") signedIn.push(e.job.id);
+        if ((outcome === "signed_in" || outcome === "retry") && !o.checksOnly) signedIn.push(e.job.id);
         console.log(outcome === "applied" ? "  Sent and recorded." : outcome === "signed_in" ? "  Signed in. Its form is filled next." : outcome === "retry" ? "  The sign-in is tried again next, to see what you did." : outcome === "gone" ? "  Its tab was closed. It is on your by-hand list." : "  Not done yet. It stays open; run resume again when you are ready.");
       }
       if (process.stdin.isTTY) process.stdin.pause();
@@ -631,7 +636,7 @@ program
     const store = defaultStore();
     if (action === "connect") {
       const email = await connectGmail(store, o.client ? { clientFile: o.client } : {});
-      console.log(`Connected ${email}, read-only. The tool reads one kind of message: the verification email a job board sends when one of your accounts is made or used.\nYou can delete the client file now. To withdraw access: npx jev gmail disconnect`);
+      console.log(`Connected ${email}, read-only. The tool reads two kinds of message: the verification email a job board sends when one of your accounts is made or used, and, when you run inbox, the sender, subject and preview of employers' replies to your applications.\nYou can delete the client file now. To withdraw access: npx jev gmail disconnect`);
     } else if (action === "status") {
       const g = loadGmail();
       if (!g) return console.log("Gmail is not connected. To connect it: npx jev gmail connect --client <file>. docs/ACCOUNTS.md has the steps.");

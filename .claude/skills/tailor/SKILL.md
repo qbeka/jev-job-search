@@ -7,7 +7,7 @@ effort: high
 
 # /tailor: a resume and a cover letter written for one job
 
-The CLI does the writing. Run from the repo root:
+The CLI does the writing. Run from the jev folder:
 
 ```
 npx jev tailor <job id> [<job id> ...] [--cover] [--fresh] [--open]
@@ -20,7 +20,7 @@ PDFs through the runner's own Chrome, and keeps them in
 `documents/tailored/<Company>_<Role>_<job id>/`: `resume.pdf`, `resume.md`, `cover.pdf`,
 `tailored.json`.
 
-A job id comes from `queue` or `log`. A draft that claims what the profile
+A job id comes from `npx jev queue` or `npx jev log`. A draft that claims what the profile
 does not say is refused with the claims named; fix the profile with
 `/profile` if the claim is true, and run again.
 
@@ -45,8 +45,10 @@ Registering runs a test print; a template that fails is not kept.
 
 ## What you check before the user sends anything
 
-Open `resume.md` and the cover letter text and read them. The rule is the
-project's: nothing about the candidate that the profile does not say. If a
-sentence reads as a stretch, tell the user which one and run again with
-`--fresh` after the profile is fixed. Never edit the PDF or the JSON by
+Open `resume.md` and read it. The cover letter's text is in `tailored.json`
+(`tailored.coverLetter`); `cover.pdf` is the same text, printed. The rule is
+the project's: nothing about the candidate that the profile does not say. If
+a sentence reads as a stretch, tell the user which one. Once the profile is
+fixed, run again: a changed profile writes a new draft by itself. Use
+`--fresh` only to get a new draft from the same profile. Never edit the PDF or the JSON by
 hand to get a claim in.

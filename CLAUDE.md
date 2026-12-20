@@ -6,7 +6,7 @@ Read `README.md` first, then `docs/ARCHITECTURE.md`. The CLI is the product:
 run it with a person in the loop (`AGENTS.md` points Codex and other agents
 at the same skills): `/setup`, `/discover`, `/apply`,
 `/accounts`, `/daily`, `/resume`, `/status`, `/inbox`, `/report`,
-`/outreach`, `/profile`. A person using
+`/outreach`, `/profile`, `/expand`, `/tailor`, `/add-source`. A person using
 the tool types those and never `npx`: when you add a command, add the
 slash form to a skill and lead the docs with it.
 

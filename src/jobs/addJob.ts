@@ -42,7 +42,7 @@ export async function addJob(jev: JevClient, profile: Profile, url: string): Pro
   return mutateQueue((q) => {
     const previous = q.entries.find((e) => e.job.id === job.id);
     if (previous && MAYBE_SENT.includes(previous.status)) return previous;
-    const entry = { ...entryFor(job, fit, null, previous), status: "queued" as const, statusReason: null, waitingFor: null };
+    const entry = { ...entryFor(job, fit, null, previous), status: "queued" as const, statusReason: null, waitingFor: null, byHand: true };
     q.entries = [entry, ...q.entries.filter((e) => e.job.id !== job.id)];
     return entry;
   });

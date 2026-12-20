@@ -1,6 +1,6 @@
 ---
 name: resume
-description: Pick up the forms that wait for the user and settle the ones that were clicked but not confirmed. Use when the user says /resume, "I typed the code", "I passed the check", "I signed in", "continue", or after a run that said forms are waiting.
+description: Pick up the forms that wait for the user and settle the ones that were clicked but not confirmed. Use when the user says /resume, "I typed the code", "I passed the check", "I signed in", or after a run that said forms are waiting.
 argument-hint: "[job id ...]"
 model: claude-sonnet-5-5
 effort: low
@@ -19,11 +19,14 @@ skill does the rest.
 2. For forms that wait at a human check (a code, a robot check), run:
 
    ```
-   npx jev resume
+   npx jev resume --checks-only
    ```
 
    It watches each form while they finish it and records the application
-   when the confirmation shows. Tell them which form it is on.
+   when the confirmation shows. Tell them which form it is on. It waits up
+   to 5 minutes per form: run it in the background or with a long timeout.
+   `--checks-only` leaves every sign-in alone; a plain `resume` would carry
+   on into one (step 4).
 
 3. For forms whose Submit was clicked with no confirmation seen, run
    `npx jev reconcile`. If it cannot tell, ask them to look for the
@@ -36,10 +39,16 @@ skill does the rest.
    Show the command, which has a Run button:
 
    ```bash
-   npx jev resume --submit
+   npx jev resume <id>
    ```
 
-5. Say what was sent, what still waits and why.
+   Add `--submit` to that command only when the user asked for those forms
+   to be sent once they are ready.
+
+5. A form the user finished and sent by hand, with no wait recorded: run
+   `npx jev check <id>` to read the page and record it.
+
+6. Say what was sent, what still waits and why.
 
 ## What you never do
 

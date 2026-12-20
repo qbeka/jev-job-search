@@ -29,7 +29,9 @@ before adding anything.
    right list, facts as one sentence each. Every added bullet is plain, has
    one fact, and uses only what the source said.
 5. Say that the answer memory starts over, because the profile changed,
-   and offer `npx jev apply --dry --count 2` to see the effect.
+   and offer a rehearsal of two queued jobs by id to see the effect:
+   `npx jev apply --dry <id> <id>`. Pick jobs that are not on Workday (a
+   Workday rehearsal signs in; that one the user runs).
 
 Never invent a number, a date or a credential. If a source and the profile
 disagree, ask; do not pick.

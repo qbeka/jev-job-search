@@ -204,7 +204,8 @@ async function tailorJobNow(profile: Profile, entry: QueueEntry, opts: { cover: 
     const saved = JSON.parse(readFileSync(have.json, "utf8")) as { tailored: Tailored };
     return { ...have, tailored: saved.tailored, reused: true };
   }
-  const system = `${SYSTEM}\n\nThe candidate:\n${JSON.stringify(candidateContext(profile), null, 1)}`;
+  // A resume never needs the voluntary self-identification answers.
+  const system = `${SYSTEM}\n\nThe candidate:\n${JSON.stringify(candidateContext(profile, { demographics: false }), null, 1)}`;
   const job = jobContext(entry);
   const posting = `${entry.job.company} ${entry.job.title} ${entry.job.description ?? ""}`;
   let prompt = JSON.stringify({ job, write_cover_letter: opts.cover }, null, 1);

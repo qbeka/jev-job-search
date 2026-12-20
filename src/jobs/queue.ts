@@ -88,6 +88,8 @@ export const QueueEntry = z.object({
   replies: z.array(z.object({ id: z.string(), kind: Response, at: z.number(), subject: z.string() })).default([]),
   /** Where the application stands, worked out from `replies` by `outcomeOf`: the kind of the reply that counts now, and its day. */
   response: z.object({ kind: Response, on: z.string(), subject: z.string() }).nullable().default(null),
+  /** Queued on purpose (a link given to `apply`, or another tool through addJob): a new search keeps it queued, found again or not. */
+  byHand: z.boolean().default(false),
 });
 export type QueueEntry = z.infer<typeof QueueEntry>;
 
@@ -157,13 +159,15 @@ export function entryFor(job: Job, fit: FitResult | null, preFilterReason: strin
     answers: [],
     replies: [],
     response: null,
+    byHand: false,
   };
   if (!previous) return fresh;
   // Keep what a run or a person decided, and the history; refresh the job and rating. A skip the search itself
   // decided is the search's to decide again: the job may be wanted now, or skipped for another reason, and the
   // reason on the record has to be the one that holds today.
   const bySearch = previous.status === "skipped" && (previous.statusReason === previous.preFilterReason || previous.statusReason === (previous.fit?.skipReason ?? null) || /^score .* below threshold$/.test(previous.statusReason ?? ""));
-  const keepStatus = KEPT_ON_REDISCOVERY.includes(previous.status) && !bySearch;
+  // A job someone queued by hand stays queued: the search's own filters and score do not undo that choice.
+  const keepStatus = (KEPT_ON_REDISCOVERY.includes(previous.status) && !bySearch) || (!!previous.byHand && previous.status === "queued");
   return {
     ...fresh,
     status: keepStatus ? previous.status : fresh.status,
@@ -176,6 +180,7 @@ export function entryFor(job: Job, fit: FitResult | null, preFilterReason: strin
     answers: previous.answers ?? [],
     replies: previous.replies ?? [],
     response: previous.response ?? null,
+    byHand: !!previous.byHand,
   };
 }
 
