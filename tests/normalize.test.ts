@@ -120,3 +120,16 @@ describe("applyUrlFor", () => {
     expect(greenhouseFallbackUrl({ ats: "lever", url: "https://jobs.lever.co/acme/x", source: "lever:acme" })).toBeNull();
   });
 });
+
+describe("a Jobvite posting", () => {
+  it("is one job whatever display flags its link carries", () => {
+    const plain = "https://jobs.jobvite.com/acme/job/oAbC123x";
+    expect(canonicalUrl(`${plain}?nl=1&nl=1&fr=false`)).toBe(plain);
+    expect(postingKey(`${plain}?nl=1&nl=1&fr=false`)).toBe("jobvite:oAbC123x");
+    expect(postingKey(`${plain}/apply?nl=0`)).toBe("jobvite:oAbC123x");
+    expect(postingKey(plain)).toBe(postingKey(`${plain}?nl=1&fr=false`));
+  });
+  it("keeps those flags on other boards", () => {
+    expect(canonicalUrl("https://example.com/jobs/1?fr=1")).toBe("https://example.com/jobs/1?fr=1");
+  });
+});

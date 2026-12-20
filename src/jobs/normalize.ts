@@ -57,6 +57,8 @@ export function postingKey(raw: string): string {
   const gh = /[?&](?:gh_jid|token)=(\d+)/.exec(url)?.[1] ?? (hostIs(host, "greenhouse.io") ? /\/jobs\/(\d+)/.exec(url)?.[1] : undefined);
   // Greenhouse numbers its EU and US postings separately.
   if (gh) return `greenhouse${hostIs(host, "eu.greenhouse.io") ? "-eu" : ""}:${gh}`;
+  const jobvite = hostIs(host, "jobvite.com") ? /\/job\/([A-Za-z0-9]+)/.exec(url)?.[1] : undefined;
+  if (jobvite) return `jobvite:${jobvite}`;
   return url;
 }
 
@@ -66,8 +68,10 @@ export function canonicalUrl(raw: string): string {
     const u = new URL(raw.trim());
     u.hash = "";
     const drop = [...u.searchParams.keys()].filter((k) => /^(utm_|ref$|source$|src$|gh_src$|lever-source|mobile$|needsRedirect$|embed$|locationId$)/i.test(k));
-    for (const k of drop) u.searchParams.delete(k);
     u.hostname = u.hostname.toLowerCase();
+    // Jobvite adds display flags (nl, fr), sometimes twice, to links of the same posting.
+    if (hostIs(u.hostname, "jobvite.com")) drop.push(...[...u.searchParams.keys()].filter((k) => /^(nl|fr)$/i.test(k)));
+    for (const k of drop) u.searchParams.delete(k);
     // A posting and its own form page are one job: Ashby adds /application, Lever adds /apply.
     if (hostIs(u.hostname, "ashbyhq.com")) u.pathname = u.pathname.replace(/\/application\/?$/, "");
     if (hostIs(u.hostname, "lever.co")) u.pathname = u.pathname.replace(/\/apply\/?$/, "");

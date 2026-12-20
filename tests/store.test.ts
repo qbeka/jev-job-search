@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { acquireRun, currentRun, withLock, writeAtomic } from "../src/util/store.js";
-import { entryFor, KEPT_ON_REDISCOVERY, loadQueue, mutateQueue, QueueStatus, saveQueue, updateEntry, type QueueEntry } from "../src/jobs/queue.js";
+import { entryFor, KEPT_ON_REDISCOVERY, loadQueue, mutateQueue, oneEntryPerId, QueueStatus, saveQueue, updateEntry, type QueueEntry } from "../src/jobs/queue.js";
 import { statusKeyOf, statusLabel } from "../src/log/csv.js";
 import { pickJobs } from "../src/run/pipeline.js";
 import { mergeDecided, writeDecided } from "../src/discover.js";
@@ -204,5 +204,30 @@ describe("a search that ends while another process is working on the queue", () 
     const old = entry(8, { updatedAt: "2026-09-01T00:00:00.000Z" });
     expect(mergeDecided([old], [], "2026-10-04T00:00:00.000Z")).toEqual([]);
     expect(mergeDecided([{ ...old, updatedAt: "2026-10-04T00:05:00.000Z" }], [], "2026-10-04T00:00:00.000Z")).toHaveLength(1);
+  });
+});
+
+describe("one posting that an older version queued twice", () => {
+  it("keeps the sent entry when two entries come to share an id", () => {
+    const sent = entry(1, { status: "applied", updatedAt: "2026-10-01T00:00:00Z" });
+    const again = entry(1, { status: "queued", updatedAt: "2026-12-01T00:00:00Z" });
+    expect(oneEntryPerId([again, sent])).toEqual([sent]);
+    const held = entry(2, { status: "needs_review" });
+    const older = entry(2, { status: "queued", updatedAt: "2026-12-01T00:00:00Z" });
+    expect(oneEntryPerId([older, held])).toEqual([held]);
+    expect(oneEntryPerId([entry(3), entry(4)])).toHaveLength(2);
+  });
+
+  it("collapses a Jobvite link with display flags into the plain link on load", () => {
+    const d = dir();
+    const f = path.join(d, "queue.json");
+    const base = { ...job(5), url: "https://jobs.jobvite.com/acme/job/oAbC123x" };
+    const flagged = { ...base, url: `${base.url}?nl=1&nl=1&fr=false` };
+    const a = { ...entry(5), job: base, status: "applied" as const };
+    const b = { ...entry(5), job: flagged, status: "queued" as const };
+    writeFileSync(f, JSON.stringify({ version: 1, generatedAt: "2026-12-01T00:00:00Z", entries: [b, a] }));
+    const q = loadQueue(f);
+    expect(q.entries).toHaveLength(1);
+    expect(q.entries[0]!.status).toBe("applied");
   });
 });
