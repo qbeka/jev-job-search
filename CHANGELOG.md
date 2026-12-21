@@ -24,6 +24,10 @@ changed for a person using the tool and what changed for a contributor.
 - An agreement box that stays disabled until its text is scrolled to the
   end (Tesla) is now read and reported like any other question. Before, it
   was not seen, and Submit did nothing.
+- A posting whose site puts its logo or slogan in a heading keeps the job's
+  own name, and its "Location" line is read.
+- The way from a posting to its form is found behind more wordings of the
+  Apply button, such as "Apply To Position" (Breezy).
 
 ## [1.9.0] - 2026-12-20
 
