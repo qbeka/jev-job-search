@@ -8,8 +8,8 @@
 import { ACCOUNTS, RUN } from "../config.js";
 import { accountGate, adapterFor, capabilityFor } from "../accounts/capability.js";
 import { signedInNow } from "../accounts/gate.js";
-import { ensureBrowser, sleep } from "../browser/cdp.js";
-import { fillJob, nextPage, resolveJob, shouldAdvance } from "../browser/formRunner.js";
+import { ensureBrowser, listTargets, sleep } from "../browser/cdp.js";
+import { continueJob, fillJob, nextPage, resolveJob, shouldAdvance } from "../browser/formRunner.js";
 import { blockedReport, loadReport, saveReport, type FillReport } from "../browser/report.js";
 import { closeJobTab, hasOpenTab, loadSession, mutateSession, pageFor } from "../browser/session.js";
 import { checkJob, submitJob, watchForConfirmation } from "../browser/submit.js";
@@ -28,7 +28,7 @@ import { outcomeOf } from "./outcome.js";
 import { documentPolicy, tailorJob } from "../documents/tailor.js";
 import { printFill } from "./print.js";
 
-export type RunOptions = { submit: boolean; dry: boolean; fresh: boolean; quiet: boolean; fillOnly?: boolean; /** The person named these jobs and is there: a sign-in only they can do is waited for. */ waitAtSignIn?: boolean };
+export type RunOptions = { submit: boolean; dry: boolean; fresh: boolean; quiet: boolean; fillOnly?: boolean; /** The person named these jobs and is there: a sign-in only they can do is waited for. */ waitAtSignIn?: boolean; /** The person is at the form: whatever is not sent stays open for them. */ keepOpen?: boolean };
 
 const asJob = (e: QueueEntry) => e.job as unknown as Job;
 /** The profile as this one job sees it: with the answers the person gave for this job's own questions. */
@@ -526,7 +526,7 @@ async function settle(jev: JevClient, r: FillReport, o: RunOptions): Promise<boo
     return false;
   }
   if (o.fillOnly) return false;
-  if (outcome.action === "send") return o.submit ? submitAndRecord(jev, r.jobId, false) : false;
+  if (outcome.action === "send") return o.submit ? submitAndRecord(jev, r.jobId, false, o.keepOpen) : false;
   const rec = record(r.jobId, outcome.action, outcome.reason, {}, outcome.waitingFor ?? null);
   if (outcome.action === "awaiting_user_action" || outcome.action === "awaiting_email_verification") {
     // A sign-in only the person can finish: the page stays open for them, they are told, and the run moves on.
@@ -538,8 +538,41 @@ async function settle(jev: JevClient, r: FillReport, o: RunOptions): Promise<boo
   }
   if (outcome.rememberSite) rememberWalledHost(rec.job.url);
   // A form the tool cannot finish is closed in a sending run: it is on the by-hand list with its link.
-  if (outcome.action !== "needs_review" || o.submit) await closeJobTab(r.jobId);
+  if (!o.keepOpen && (outcome.action !== "needs_review" || o.submit)) await closeJobTab(r.jobId);
   return outcome.action === "applied";
+}
+
+/**
+ * Takes back a form the person worked on, in the tab they left it in, and carries it to the end:
+ * what is still open is filled, the remaining pages are walked, and with `submit` it is sent. If it
+ * cannot be sent the tab stays open, so the form can go back and forth as often as it takes.
+ */
+export async function carryOn(jev: JevClient, id: string, o: { submit: boolean; quiet: boolean; tab?: string }): Promise<{ sent: boolean; status: QueueEntry["status"]; reason: string | null; report: FillReport | null }> {
+  const entry = () => loadQueue().entries.find((x) => x.job.id === id);
+  const e = entry();
+  if (!e) throw new Error(`No queue entry ${id}`);
+  const now = (sent: boolean, report: FillReport | null) => ({ sent, status: entry()?.status ?? e.status, reason: entry()?.statusReason ?? null, report });
+  if (e.status === "applied") return now(true, null);
+  // The form may have moved to another tab while they worked on it (a link that opens one). The one they are looking at counts.
+  const tab = o.tab ? ((await listTargets()) ?? []).find((t) => t.id === o.tab) : undefined;
+  if (tab) mutateSession((s) => void (s[id] = { targetId: tab.id, url: tab.url, state: "filling", since: new Date().toISOString() }));
+  if (!(await hasOpenTab(id))) return { ...now(false, null), reason: "the form's tab was closed" };
+  // Submit was clicked before and nothing confirmed it. The page is read first: it is never clicked a second time on a guess.
+  if (e.status === "submission_unknown") {
+    const seen = await checkJob(jev, id);
+    if (seen.state === "submitted") recordApplied(id);
+    if (seen.state === "submitted" || !(seen.state === "application_form" && seen.formStillOpen)) return now(seen.state === "submitted", null);
+  }
+  const profile = loadProfile();
+  record(id, "in_progress", null);
+  const run: RunOptions = { submit: o.submit, dry: false, fresh: false, quiet: o.quiet, keepOpen: true };
+  const r = await walk(jev, profile, e, await continueJob(jev, forJob(profile, e), asJob(e)), run);
+  if (r.sent) {
+    recordApplied(id);
+    return now(true, r);
+  }
+  if (!o.quiet) printFill(r);
+  return now(await settle(jev, r, run), r);
 }
 
 export async function pipeline(entries: QueueEntry[], o: RunOptions): Promise<{ reports: FillReport[]; sent: string[] }> {

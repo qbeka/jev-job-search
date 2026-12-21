@@ -111,7 +111,20 @@ export async function settle(page: Page): Promise<void> {
   trace(`settled in ${Date.now() - started}ms at ${state.sig}`);
 }
 
+/**
+ * Some forms keep the "I have read and agree" box disabled until the agreement beside it, in a small
+ * box with its own scrollbar, has been scrolled to its end (Tesla). A disabled box is not read as a
+ * question, so the form looked complete and Submit did nothing. The text is scrolled to its end, as a
+ * reader would, and nothing is ticked here: the box then goes through the same rules as any other.
+ * Only text that sits before such a box is touched, once each. Says how many texts were scrolled and how
+ * many such boxes are still shut.
+ */
+export const READ_THROUGH_EXPR = script("readThrough.js");
+
 export async function dump(page: Page): Promise<FieldsDump> {
+  // The page opens the box in its own time, and only then is it there to be read.
+  const read = () => page.evaluate<{ scrolled: number; shut: number }>(READ_THROUGH_EXPR).catch(() => ({ scrolled: 0, shut: 0 }));
+  if ((await read()).scrolled) for (let i = 0; i < 20 && (await sleep(BROWSER.pollMs), (await read()).shut); i++);
   return withDistinctLabels(FieldsDump.parse(JSON.parse(await page.evaluate<string>(script("dumpFields.js")))));
 }
 

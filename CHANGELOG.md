@@ -11,6 +11,20 @@ changed for a person using the tool and what changed for a contributor.
 
 ## [Unreleased]
 
+### Added
+- `add <links...>` puts jobs you found yourself at the top of the queue.
+  It and `apply <link>` now read a posting on any public careers site, not
+  only Greenhouse, Lever, Ashby and Workday. A LinkedIn or Indeed link is
+  turned down with what to paste instead.
+- `carry-on <id>` takes back a form you worked on in the tool's window. All
+  you did stays, what is still open is filled, and with `--submit` it is
+  sent. If it needs you again, the form stays open.
+
+### Fixed
+- An agreement box that stays disabled until its text is scrolled to the
+  end (Tesla) is now read and reported like any other question. Before, it
+  was not seen, and Submit did nothing.
+
 ## [1.9.0] - 2026-12-20
 
 ### Changed

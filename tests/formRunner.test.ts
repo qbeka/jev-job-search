@@ -66,7 +66,7 @@ describe("isFormWrite", () => {
 });
 
 describe("the in-page scripts", () => {
-  it.each(["dumpFields.js", "fillFields.js", "pageHelpers.js"])("%s parses as one expression", (name) => {
+  it.each(["dumpFields.js", "fillFields.js", "pageHelpers.js", "readThrough.js"])("%s parses as one expression", (name) => {
     const src = readFileSync(new URL(`../src/forms/${name}`, import.meta.url), "utf8").replace("__PLAN__", "[]");
     expect(() => new Function(`return ${src.replace(/^\s*\/\/.*$/gm, "").trim().replace(/;$/, "")}`)).not.toThrow();
   });
