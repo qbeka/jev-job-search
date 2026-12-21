@@ -11,7 +11,7 @@ import type { JevClient } from "../jev/client.js";
 import { htmlToText } from "../util/text.js";
 import { atsFromUrl, canonicalUrl, hostIs, jobId, type Job } from "./normalize.js";
 
-export type RawPosting = { url: string; ld: string[]; siteName: string; ogTitle: string; title: string; h1: string; text: string };
+export type RawPosting = { url: string; ld: string[]; siteName: string; ogTitle: string; title: string; h1s: string[]; text: string };
 
 /** Lists of jobs that lead elsewhere to apply. The posting's own link is the one that works. */
 const JOB_LISTS = ["linkedin.com", "indeed.com", "glassdoor.com", "glassdoor.ca", "ziprecruiter.com", "simplify.jobs", "joinhandshake.com"];
@@ -37,8 +37,9 @@ export const READ_POSTING_EXPR = `(() => {
     url: location.href,
     ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent || "").filter((t) => t.includes("JobPosting")).slice(0, 5).map((t) => t.slice(0, 200000)),
     siteName: meta("og:site_name").slice(0, 120), ogTitle: meta("og:title").slice(0, 300), title: document.title.slice(0, 300),
-    // Only a heading that is on screen: pages keep a "Submitted" or an old-browser notice hidden in one.
-    h1: ([...document.querySelectorAll("h1")].find((h) => h.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && h.textContent.trim())?.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 300),
+    // Only headings on screen: pages keep a "Submitted" or an old-browser notice hidden in one. A site's logo is often one too.
+    h1s: [...document.querySelectorAll("h1")].filter((h) => h.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !h.closest("header, nav, footer, [role=banner], [role=navigation]"))
+      .map((h) => (h.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 300)).filter(Boolean).slice(0, 8),
     text: (document.querySelector("main, article")?.innerText || document.body?.innerText || "").slice(0, 40000),
   };
 })()`;
@@ -90,20 +91,31 @@ export function companyFromHost(url: string): string {
   return (name ?? "").replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** "Careers at Acme" and "Build your career at Acme" are Acme. */
+const siteOwner = (site: string): string => (/\b(?:careers?|jobs?|work|working)\b.*?\bat\s+(\S.*)$/i.exec(site)?.[1] ?? site.replace(/\s*[|–-]?\s*(careers?|jobs?)\s*$/i, "")).trim();
+
+/** The place on the page's own "Location" line, for a page that keeps no record of it. */
+function placeLine(text: string): string[] {
+  const m = /^[ \t]*(?:job |work |office )?locations?[ \t]*:?[ \t]*(?:\t|\n+|:|[ ]{2,}|(?<=:[ \t]*))[ \t]*([\p{L}][\p{L} .,'()/-]{1,78})[ \t]*$/imu.exec(text)?.[1]?.trim();
+  return m && (m.includes(",") || /^(remote|hybrid)$/i.test(m)) ? [m] : [];
+}
+
 /** A job from what its page says. Null when the page names no role. The link stays the one that was given. */
 export function postingFromPage(raw: RawPosting, asked: string): Job | null {
   const url = canonicalUrl(asked);
   const p = postingRecord(raw.ld);
   const org = p?.hiringOrganization;
-  const site = raw.siteName.replace(/\s*[|–-]?\s*(careers?|jobs?)\s*$/i, "").trim();
+  const site = siteOwner(raw.siteName);
   const company = (str(typeof org === "object" && org !== null ? (org as Ld).name : org) || site || companyFromHost(url)).slice(0, 120);
   // A page's title is often "Role | Company Careers": the part before the site's name is the role.
-  const headline = [raw.h1, ...[raw.ogTitle, raw.title].map((t) => t.split(/\s+\|\s+|\s+[-–—]\s+(?=[^-–—]*\b(?:careers?|jobs?)\b)/i)[0]?.trim() ?? "")].find((t) => t.length > 3 && !/^(careers?|jobs?|home|apply( now)?|job (details|description|search))$/i.test(t));
+  // Of several headings, the one the page's title repeats is the job.
+  const named = raw.h1s.find((h) => h.length > 5 && [raw.title, raw.ogTitle].some((t) => t.includes(h)));
+  const headline = [named ?? "", ...raw.h1s, ...[raw.ogTitle, raw.title].map((t) => t.split(/\s+\|\s+|\s+[-–—]\s+(?=[^-–—]*\b(?:careers?|jobs?)\b)/i)[0]?.trim() ?? "")].find((t) => t.length > 3 && !/^(careers?|jobs?|home|apply( now)?|job (details|description|search))$/i.test(t));
   const title = (str(p?.title) || headline || "").slice(0, 200);
   if (!title || !company) return null;
   const description = p && typeof p.description === "string" && p.description.length > 200 ? htmlToText(p.description) : raw.text.replace(/\n{3,}/g, "\n\n").trim();
   const posted = /^\d{4}-\d{2}-\d{2}/.exec(str(p?.datePosted))?.[0] ?? null;
-  return { id: jobId(url), source: "link", company, title, url, ats: atsFromUrl(url), locations: p ? places(p) : [], postedAt: posted, terms: [], sponsorship: "unknown", degrees: [], category: null, description, descriptionSource: description ? "html" : "none" };
+  return { id: jobId(url), source: "link", company, title, url, ats: atsFromUrl(url), locations: p ? places(p) : placeLine(raw.text), postedAt: posted, terms: [], sponsorship: "unknown", degrees: [], category: null, description, descriptionSource: description ? "html" : "none" };
 }
 
 /** What a page that is not a posting is, in words for the person. Null when it can be applied to. */
