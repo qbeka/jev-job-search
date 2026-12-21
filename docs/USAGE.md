@@ -67,8 +67,18 @@ check and clicked Submit:
 npx jev resume
 ```
 
-It watches each waiting form, sees the confirmation, and records the
-application. A form left waiting for more than half a day is closed and
+To hand the form back instead of finishing it yourself:
+
+```bash
+npx jev carry-on <job id> --submit
+```
+
+Everything you typed, picked or passed stays as you left it. The tool fills
+what is still open, walks the remaining pages and sends the form. If it
+needs you again, the form stays open.
+
+`npx jev resume` watches each waiting form, sees the confirmation, and
+records the application. A form left waiting for more than half a day is closed and
 moved to `applications/manual.csv`.
 
 ### A click with no confirmation

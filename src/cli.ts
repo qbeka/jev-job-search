@@ -52,7 +52,7 @@ import { findLink, outreachFor } from "./outreach/outreach.js";
 import { buildReport } from "./report/data.js";
 import { reportPage } from "./report/page.js";
 import { startReportServer } from "./report/server.js";
-import { endIfAbandoned, noteApplied, pipeline, reconcile, recordApplied, resolvePage, resume, submitAndRecord, sweep, takeJobs } from "./run/pipeline.js";
+import { carryOn, endIfAbandoned, noteApplied, pipeline, reconcile, recordApplied, resolvePage, resume, submitAndRecord, sweep, takeJobs } from "./run/pipeline.js";
 import { brief, printFill, printTable } from "./run/print.js";
 import { limiter } from "./util/pace.js";
 
@@ -152,8 +152,32 @@ const documentsFromOptions = (o: { tailor?: boolean; cover?: boolean; plain?: bo
 };
 
 program
+  .command("add <links...>")
+  .description("Put jobs you found yourself at the top of the queue, by their links. Nothing is filled or sent")
+  .option("--json")
+  .action(async (links: string[], o: { json?: boolean }) => {
+    const out: ({ link: string } & (ReturnType<typeof brief> | { error: string }))[] = [];
+    await inRun("add", async () => {
+      const jev = new JevClient();
+      const profile = loadProfile();
+      for (const link of links) {
+        try {
+          const e = await addJob(jev, profile, link);
+          out.push({ link, ...brief(e) });
+          if (!o.json) console.log(`${e.job.id}  ${e.job.company} | ${e.job.title}  (fit ${e.fit?.score.toFixed(2) ?? "?"})`);
+        } catch (err) {
+          const error = err instanceof Error ? err.message : String(err);
+          out.push({ link, error });
+          if (!o.json) console.log(`skipped: ${error}`);
+        }
+      }
+    });
+    if (o.json) console.log(JSON.stringify(out, null, 2));
+  });
+
+program
   .command("apply [ids...]")
-  .description("Fill each form, answer what is open, walk its pages, check every answer, and with --submit send every form that is ready. An id can also be a posting's link on Greenhouse, Lever, Ashby or Workday")
+  .description("Fill each form, answer what is open, walk its pages, check every answer, and with --submit send every form that is ready. An id can also be the link of a posting, on a job board or a company's own careers site")
   .option("--count <n>", "with no ids: take this many jobs from the top of the queue", int, 1)
   .option("--submit", "send each form the moment it is ready. Without it, ready forms are left open in the window")
   .option("--dry", "a rehearsal: record nothing, send nothing, close the tabs")
@@ -448,6 +472,25 @@ program
       }
     });
     await noteApplied(sent);
+  });
+
+program
+  .command("carry-on <id>")
+  .description("Take back a form you worked on in the tool's window: keep everything you did, fill what is still open, walk the remaining pages, and with --submit send it. If it cannot be sent, the form stays open for you")
+  .option("--submit", "send the form once it is ready")
+  .option("--tab <id>", "the Chrome tab the form is in now, when it is not the one the tool opened")
+  .option("--json")
+  .action(async (id: string, o: { submit?: boolean; json?: boolean; tab?: string }) => {
+    documentsFromOptions({});
+    let sent = false;
+    await inRun("carry-on", async () => {
+      const r = await carryOn(new JevClient(), id, { submit: !!o.submit, quiet: !!o.json, ...(o.tab ? { tab: o.tab } : {}) });
+      sent = r.sent;
+      if (o.json) console.log(JSON.stringify(r, null, 2));
+      else console.log(r.sent ? "Sent and recorded." : r.status === "in_progress" ? "Filled and waiting for submit." : `Back to you: ${r.reason ?? "it is open in the tool's window"}`);
+    });
+    if (sent) await noteApplied([id]);
+    endIfAbandoned();
   });
 
 program

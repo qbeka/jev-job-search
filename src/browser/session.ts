@@ -111,7 +111,40 @@ export async function settle(page: Page): Promise<void> {
   trace(`settled in ${Date.now() - started}ms at ${state.sig}`);
 }
 
+/**
+ * Some forms keep the "I have read and agree" box disabled until the agreement beside it, in a small
+ * box with its own scrollbar, has been scrolled to its end (Tesla). A disabled box is not read as a
+ * question, so the form looked complete and Submit did nothing. The text is scrolled to its end, as a
+ * reader would, and nothing is ticked here: the box then goes through the same rules as any other.
+ * Only text that sits before such a box is touched, once each. Returns how many were scrolled.
+ */
+export const READ_THROUGH_EXPR = `(() => {
+  const AGREES = /\\b(read|agree|acknowledg|understand|understood|accept|consent|certify)/i;
+  const seen = (window.__awjRead ||= new WeakSet());
+  const words = (el) => [...(el.labels || [])].map((l) => l.textContent || "").join(" ") + " " + (el.getAttribute("aria-label") || "") + " " + (el.closest("label, fieldset")?.textContent || "").slice(0, 400);
+  const scrolls = (n) => n.scrollHeight > n.clientHeight + 4 && n.clientHeight > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && !n.matches("textarea, select, [role=listbox]");
+  let n = 0;
+  for (const box of document.querySelectorAll("input[type=checkbox]:disabled, [role=checkbox][aria-disabled=true]")) {
+    if (!AGREES.test(words(box))) continue;
+    // The nearest part of the page around the box that also holds a scrolling text above it.
+    for (let around = box.parentElement; around && around !== document.body; around = around.parentElement) {
+      const texts = [...around.querySelectorAll("*")].filter((x) => scrolls(x) && (x.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING) && !x.contains(box));
+      if (!texts.length) continue;
+      for (const t of texts) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        t.scrollTo({ top: t.scrollHeight, behavior: "instant" });
+        n++;
+      }
+      break;
+    }
+  }
+  return n;
+})()`;
+
 export async function dump(page: Page): Promise<FieldsDump> {
+  // The page answers the scroll on its next frames, and only then is the box there to be read.
+  if (await page.evaluate<number>(READ_THROUGH_EXPR).catch(() => 0)) await sleep(BROWSER.pollMs * 2);
   return withDistinctLabels(FieldsDump.parse(JSON.parse(await page.evaluate<string>(script("dumpFields.js")))));
 }
 

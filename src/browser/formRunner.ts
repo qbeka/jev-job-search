@@ -140,20 +140,85 @@ function notePicks(plan: FillPlan, fills: Fill[]): void {
 /** What a list says when the answer it was given is not one of its choices. */
 export const UNFIT = /opens a list of its own|no option matches/;
 
+/** The controls the person answered themselves, by what they are, since a selector can move. */
+type Keep = ReadonlySet<string>;
+const keepKey = (f: { kind: string; label: string }) => `${f.kind}|${f.label}`;
+const without = (d: FieldsDump, keep?: Keep): FieldsDump => (keep?.size ? { ...d, fields: d.fields.filter((f) => !keep.has(keepKey(f))) } : d);
+
+/**
+ * Which controls the person's hand must stay on when a form comes back to the tool: every one that
+ * shows something, and every optional one the tool had already been to, since an empty one there was
+ * left or cleared on purpose. What stays open is what is required and empty, and what is new. Files
+ * are not kept: an attached file is recognised by its name when it would be uploaded.
+ */
+export function keptByPerson(fields: { kind: string; label: string; required: boolean; name?: string; section?: string | null }[], shown: string[], known: { label: string }[]): Set<string> {
+  const been = new Set(known.map((f) => f.label));
+  // Boxes under one question are one answer: one tick settles them all.
+  const group = (f: { kind: string; name?: string; section?: string | null }) => (f.kind !== "checkbox" ? "" : f.name && fields.filter((x) => x.kind === "checkbox" && x.name === f.name).length > 1 ? `name:${f.name}` : f.section ? `question:${f.section}` : "");
+  const answered = new Set(fields.filter((_, i) => shown[i]).map(group).filter(Boolean));
+  return new Set(fields.filter((f, i) => f.kind !== "file" && (!!shown[i] || answered.has(group(f)) || (!f.required && been.has(f.label)))).map(keepKey));
+}
+
+/**
+ * Carries on with a form the person worked on in its open tab. The page is read as it is now, on
+ * whichever page of the form they left it. What they typed, picked or passed stays; only what is
+ * still open is filled. A page that already confirms the application comes back as sent.
+ */
+export async function continueJob(jev: JevClient, profile: Profile, job: Job): Promise<FillReport> {
+  const started = Date.now();
+  let r: FillReport;
+  try {
+    r = loadReport(job.id);
+  } catch {
+    r = blockedReport(job, "the form was not read before");
+  }
+  const page = await pageFor(job.id);
+  try {
+    await settle(page);
+    await install(page);
+    const all = await dump(page);
+    if (all.hasPassword) return saveReport({ ...blockedReport(job, SIGN_IN_REASON, all.url), earlier: r.earlier, page: r.page });
+    let before: { kind: string; label: string }[] = [];
+    try {
+      before = loadPlan(job.id).dump.fields;
+    } catch {
+      /* no plan was kept: everything that shows something is the person's */
+    }
+    // The page they left it on is the one the tool last read when most of its questions are still there.
+    const still = before.filter((b) => all.fields.some((f) => keepKey(f) === keepKey(b))).length;
+    const samePage = still * 2 >= before.length;
+    // A page the tool does not know is looked at before anything is typed: a confirmation, or a site's search box, is not a form.
+    if (!all.fields.length || !(isApplicationForm(all) || (before.length > 0 && samePage))) {
+      const state = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), all.url, job.id);
+      if (state.state === "submitted") return saveReport({ ...r, ready: false, hasNext: false, sent: true, reason: "the page confirms the application" });
+      if (state.state !== "application_form" || !(all.fields.length || all.submitSelectors.length)) return saveReport({ ...blockedReport(job, `no form found, page looks like: ${state.state}`, all.url), earlier: r.earlier, page: r.page });
+    }
+    const shown = await shownValues(page, all.fields.map((f) => f.selector));
+    const keep = keptByPerson(all.fields, shown, [...r.earlier, ...r.fields]);
+    const d = without(all, keep);
+    trace(`${job.company}: carrying on, ${keep.size} answer(s) kept, ${d.fields.length} still open`);
+    const earlier = [...r.earlier, ...(samePage ? r.fields.filter((f) => all.fields.some((x) => x.label === f.label && keep.has(keepKey(x)))) : r.fields)];
+    return await fillPage(page, jev, profile, job, d, { page: samePage ? r.page : r.page + 1, earlier, started, jevCostUsd: r.jevCostUsd, keep });
+  } finally {
+    page.close();
+  }
+}
+
 /** Fills the page the tab shows, from its dump, and reports what the page holds afterwards. */
-async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, at: { page: number; earlier: FieldReport[]; started: number; jevCostUsd?: number; signal?: AbortSignal }): Promise<FillReport> {
+async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, at: { page: number; earlier: FieldReport[]; started: number; jevCostUsd?: number; signal?: AbortSignal; keep?: Keep }): Promise<FillReport> {
+  const look = async () => without(await dump(page), at.keep);
   await readDropdownOptions(page, d.fields);
   // A page that was still drawing itself when it was read has more on it now (Workday brings its sections in one by one).
   // It is read again, so the plan is made from the whole page and not from its first half.
   for (let read = 0; read < FORM.rereads; read++) {
-    let now = await dump(page);
+    let now = await look();
     let { fresh } = comparePages(d, now);
     // The page before this one may still have been on screen when this one was first read: what has gone since is not part of it.
     let gone = d.fields.filter((f) => !now.fields.some((x) => x.selector === f.selector)).length;
     if (!fresh.length && !gone) break;
     // A page caught changing is read once it has come to rest, not in the middle of the change.
     await settle(page);
-    now = await dump(page);
+    now = await look();
     ({ fresh } = comparePages(d, now));
     gone = d.fields.filter((f) => !now.fields.some((x) => x.selector === f.selector)).length;
     trace(`${job.company}: the page changed while it was read (${fresh.length} new field(s), ${gone} gone), reading it again`);
@@ -222,7 +287,7 @@ async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, 
     trace(`${job.company}: put back ${wiped.length - still.length} of ${wiped.length} wiped value(s) after ${wait}ms`);
   }
   failedRaw = [...(await secondLook(page, jev, profile, job, d, plan, failedRaw)), ...uploadFailures];
-  failedRaw = await followUp(page, jev, profile, job, d, plan, failedRaw);
+  failedRaw = await followUp(page, jev, profile, job, d, plan, failedRaw, at.keep);
   // An attempt that ran out of time was replaced by another: it must not write over that one's plan or report.
   at.signal?.throwIfAborted();
   savePlan(job.id, d, plan);
@@ -238,10 +303,10 @@ async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, 
  * selector, and controls that are new are mapped and filled like the rest. The dump and the plan are
  * updated in place, so every later step sees the page as it is.
  */
-async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: Failure[]): Promise<Failure[]> {
+async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: Failure[], keep?: Keep): Promise<Failure[]> {
   let out = failed;
   for (let round = 0; round < FORM.followUpRounds; round++) {
-    const now = await dump(page);
+    const now = without(await dump(page), keep);
     const { moved, fresh } = comparePages(d, now);
     if (moved.size) {
       const to = (selector: string) => moved.get(selector) ?? selector;
@@ -321,7 +386,8 @@ export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts:
       if (state.hasMorePages < 0.5) return hold(`could not tell that "${next.text}" leads to another page and does not send the form, so the ${opts.dry ? "rehearsal" : "run"} stopped here${opts.dry ? "" : ": check the page, then press it yourself"}`);
     }
     await page.writesSettled(BROWSER.saveMs);
-    const was = pageSignature(before);
+    // The page as it is now, whole: a plan made after a person's turn holds only what they left open.
+    const was = pageSignature(await dump(page));
     await inFront(page, async () => {
       const p = await page.awj<Point>("point", next.selector);
       if (!p.ok) throw new Error(`The "${next.text}" button is not on the page.`);

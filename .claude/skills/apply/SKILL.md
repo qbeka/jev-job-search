@@ -18,12 +18,13 @@ Run every command from the jev folder (the one with this repo's `package.json`) 
 
 ## One posting the user found themselves
 
-`apply <link>` takes a Greenhouse, Lever, Ashby or Workday posting link in
-place of an id: the posting is read from the board, rated, queued at the
-top and filled like any other. A Workday link signs in to the employer, so
-the user runs that one (see "What you never do"). For a link on another
-board, tell the user the tool reads those four directly and that `discover`
-picks up the rest. Add `--submit` only when the user asked for this form to
+`apply <link>` takes the link of a posting in place of an id, on a job
+board or a company's own careers site: the posting is read, rated, queued
+at the top and filled like any other. `add <link> <link>` only queues
+them. A Workday link signs in to the employer, so
+the user runs that one (see "What you never do"). A LinkedIn or
+Indeed link only lists the job: ask the user to press Apply there and send
+the company's own link. Add `--submit` only when the user asked for this form to
 be sent.
 
 ## Before the loop
