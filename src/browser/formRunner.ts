@@ -148,15 +148,15 @@ const without = (d: FieldsDump, keep?: Keep): FieldsDump => (keep?.size ? { ...d
 /**
  * Which controls the person's hand must stay on when a form comes back to the tool: every one that
  * shows something, and every optional one the tool had already been to, since an empty one there was
- * left or cleared on purpose. What stays open is what is required and empty, and what is new. Files
- * are not kept: an attached file is recognised by its name when it would be uploaded.
+ * left or cleared on purpose. A file they attached stays too. What stays open is what is required
+ * and empty, and what is new.
  */
 export function keptByPerson(fields: { kind: string; label: string; required: boolean; name?: string; section?: string | null }[], shown: string[], known: { label: string }[]): Set<string> {
   const been = new Set(known.map((f) => f.label));
   // Boxes under one question are one answer: one tick settles them all.
   const group = (f: { kind: string; name?: string; section?: string | null }) => (f.kind !== "checkbox" ? "" : f.name && fields.filter((x) => x.kind === "checkbox" && x.name === f.name).length > 1 ? `name:${f.name}` : f.section ? `question:${f.section}` : "");
   const answered = new Set(fields.filter((_, i) => shown[i]).map(group).filter(Boolean));
-  return new Set(fields.filter((f, i) => f.kind !== "file" && (!!shown[i] || answered.has(group(f)) || (!f.required && been.has(f.label)))).map(keepKey));
+  return new Set(fields.filter((f, i) => (!!shown[i] || answered.has(group(f)) || (!f.required && been.has(f.label)))).map(keepKey));
 }
 
 /**

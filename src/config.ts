@@ -743,6 +743,8 @@ export const RUN = {
   maxPages: 8,
   /** How long `resume` watches one waiting form for the person to finish it. */
   resumeWaitMs: 5 * 60_000,
+  /** Links given to `add` that are read and rated at the same time, each in a tab of its own. */
+  addConcurrency: 3,
   /** How long `apply` on a job the person named waits at a sign-in for them to sign in, before it leaves the page open and moves on. */
   signInWaitMs: 5 * 60_000,
   /** A form kept open for the person is given up after this long: its session has usually expired by then. */

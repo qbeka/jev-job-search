@@ -160,17 +160,18 @@ program
     await inRun("add", async () => {
       const jev = new JevClient();
       const profile = loadProfile();
-      for (const link of links) {
+      const few = limiter(RUN.addConcurrency);
+      await Promise.all(links.map((link, i) => few(async () => {
         try {
           const e = await addJob(jev, profile, link);
-          out.push({ link, ...brief(e) });
+          out[i] = { link, ...brief(e) };
           if (!o.json) console.log(`${e.job.id}  ${e.job.company} | ${e.job.title}  (fit ${e.fit?.score.toFixed(2) ?? "?"})`);
         } catch (err) {
           const error = err instanceof Error ? err.message : String(err);
-          out.push({ link, error });
+          out[i] = { link, error };
           if (!o.json) console.log(`skipped: ${error}`);
         }
-      }
+      })));
     });
     if (o.json) console.log(JSON.stringify(out, null, 2));
   });
@@ -478,10 +479,12 @@ program
   .command("carry-on <id>")
   .description("Take back a form you worked on in the tool's window: keep everything you did, fill what is still open, walk the remaining pages, and with --submit send it. If it cannot be sent, the form stays open for you")
   .option("--submit", "send the form once it is ready")
+  .option("--tailor", "the form has the resume written for this job, not your own file")
+  .option("--cover", "write a cover letter if the form still wants one")
   .option("--tab <id>", "the Chrome tab the form is in now, when it is not the one the tool opened")
   .option("--json")
-  .action(async (id: string, o: { submit?: boolean; json?: boolean; tab?: string }) => {
-    documentsFromOptions({});
+  .action(async (id: string, o: { submit?: boolean; json?: boolean; tab?: string; tailor?: boolean; cover?: boolean }) => {
+    documentsFromOptions(o);
     let sent = false;
     await inRun("carry-on", async () => {
       const r = await carryOn(new JevClient(), id, { submit: !!o.submit, quiet: !!o.json, ...(o.tab ? { tab: o.tab } : {}) });

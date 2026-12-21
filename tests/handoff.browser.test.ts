@@ -47,7 +47,7 @@ const GATED = `<form><label>Legal name <input name="legal" required></label>
   <div><div id="other" style="height:80px;overflow-y:auto"><p style="height:900px">A list of offices</p></div>
   <label><input type="checkbox" id="shut" disabled> Relocation package</label></div>
   <button type="submit">Submit</button></form>
-  <script>text.addEventListener("scroll", () => { if (text.offsetHeight + text.scrollTop >= text.scrollHeight) agree.disabled = false; });</script>`;
+  <script>text.addEventListener("scroll", () => { if (text.offsetHeight + text.scrollTop >= text.scrollHeight) setTimeout(() => (agree.disabled = false), 400); });</script>`;
 const FORM = `<form onsubmit="return false"><label>First name <input name="first" required></label><label>Preferred name <input name="pref"></label>
   <label>City <input name="city" required></label><label>Why us <textarea name="why" required></textarea></label>
   <label><input type="checkbox" name="texts"> Send me text messages</label><label><input type="checkbox" name="terms" required> I agree to the privacy notice</label>
@@ -58,7 +58,7 @@ describe("what the person's hand stays on", () => {
   it("keeps what shows something and what they cleared on purpose, and leaves the rest open", () => {
     const fields = [f("Name"), f("City"), f("Nickname", { required: false }), f("Brand new", { required: false }), f("Resume", { kind: "file" })];
     const keep = keptByPerson(fields, ["Sam", "", "", "", "resume.pdf"], [{ label: "Nickname" }]);
-    expect([...keep]).toEqual(["text|Name", "text|Nickname"]);
+    expect([...keep]).toEqual(["text|Name", "text|Nickname", "file|Resume"]);
   });
   it("takes one tick as the answer to a whole group of boxes", () => {
     const box = (label: string) => f(label, { kind: "checkbox", name: "where" });
@@ -117,7 +117,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     // Text beside a box that is shut for another reason is left where it was, and nothing is scrolled twice.
     expect(await page.evaluate("other.scrollTop")).toBe(0);
     await page.evaluate("(text.scrollTop = 0, agree.disabled = true)");
-    expect(await page.evaluate(READ_THROUGH_EXPR)).toBe(0);
+    expect(await page.evaluate(READ_THROUGH_EXPR)).toEqual({ scrolled: 0, shut: 1 });
     page.close();
   }, 60_000);
 
