@@ -17,20 +17,28 @@
 <div class="headline">{{headline}}</div>
 <div class="contact">{{contact}}</div>
 <p>{{summary}}</p>
+<!--part:skills-->
 <h2>Skills</h2>
 <p>{{skills}}</p>
+<!--/part-->
+<!--part:experience-->
 <h2>Experience</h2>
 {{#experience}}
 <div class="row"><div><strong>{{title}}</strong>, <span class="where">{{company}}{{#location}}, {{location}}{{/location}}</span></div><div class="when">{{when}}</div></div>
 <ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul>
 {{/experience}}
+<!--/part-->
+<!--part:projects-->
 {{#projects.length}}<h2>Projects</h2>{{/projects.length}}
 {{#projects}}
 <div class="row"><div><strong>{{name}}</strong>{{#role}}, <span class="where">{{role}}</span>{{/role}}{{#link}} <span class="where">{{link}}</span>{{/link}}</div><div class="when">{{when}}</div></div>
 <ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul>
 {{/projects}}
+<!--/part-->
+<!--part:education-->
 <h2>Education</h2>
 {{#education}}
 <div class="row"><div><strong>{{degree}}, {{field}}</strong>{{#minor}}, minor in {{minor}}{{/minor}}, <span class="where">{{school}}</span></div><div class="when">{{when}}</div></div>
 {{/education}}
+<!--/part-->
 </body></html>
