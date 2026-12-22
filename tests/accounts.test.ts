@@ -639,7 +639,11 @@ describe("a job the person named, stopped at a sign-in", () => {
   });
 
   it("gives up when the time runs out, and the job waits for them as before", async () => {
-    expect(await waitedAtSignIn(entry, atSignIn, { waitMs: 0, seen: async () => false })).toBe(false);
+    expect(await waitedAtSignIn(entry, atSignIn, { waitMs: 1, seen: async () => false })).toBe(false);
+    // With no wait allowed, nobody is at the machine: the page is not even looked at.
+    let looked = 0;
+    expect(await waitedAtSignIn(entry, atSignIn, { waitMs: 0, seen: async () => ++looked > 0 })).toBe(false);
+    expect(looked).toBe(0);
   });
 
   it("does not wait at anything but a sign-in the person can do: a robot check, a verification email, a form that is simply blocked", async () => {
