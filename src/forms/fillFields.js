@@ -13,6 +13,16 @@
   };
   const fire = (el, types) => types.forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true, cancelable: true })));
   const norm = (s) => (s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  // As `holds` in util/words.ts: "Female" does not hold "male", and "Not Hispanic" does not hold "Hispanic".
+  const NEGATES = /(?:^|[^\p{L}])(?:not|no|non|never|neither|without|don['’]?t|isn['’]?t|haven['’]?t|didn['’]?t)(?:$|[^\p{L}])/iu;
+  const holds = (text, part) => {
+    if (!part) return false;
+    for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
+      const before = text.slice(0, at);
+      if (!(/[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(part)) && (NEGATES.test(part) || !NEGATES.test(before))) return true;
+    }
+    return false;
+  };
 
   for (const f of fills) {
     try {
@@ -20,7 +30,7 @@
       if (!el) { report.failed.push({ selector: f.selector, why: "not found" }); continue; }
       el.scrollIntoView({ block: "center" });
       if (f.kind === "select") {
-        const opt = [...el.options].find((o) => o.value === f.value) || [...el.options].find((o) => norm(o.text) === norm(f.value)) || [...el.options].find((o) => norm(o.text).includes(norm(f.value)));
+        const opt = [...el.options].find((o) => o.value === f.value) || [...el.options].find((o) => norm(o.text) === norm(f.value)) || [...el.options].find((o) => holds(norm(o.text), norm(f.value)));
         if (!opt) { report.failed.push({ selector: f.selector, why: "option not found: " + f.value }); continue; }
         setNative(el, opt.value);
         fire(el, ["input", "change"]);
@@ -28,7 +38,7 @@
         // A button group: click the button whose text matches.
         const buttons = [...el.querySelectorAll("button, [role=radio], [role=option]")];
         const want = norm(f.value);
-        const btn = buttons.find((b) => norm(b.innerText || b.textContent) === want) || buttons.find((b) => norm(b.innerText || b.textContent).includes(want));
+        const btn = buttons.find((b) => norm(b.innerText || b.textContent) === want) || buttons.find((b) => holds(norm(b.innerText || b.textContent), want));
         if (!btn) { report.failed.push({ selector: f.selector, why: "button option not found: " + f.value }); continue; }
         // A row drawn around a real radio or checkbox: the box is what the form listens to.
         (btn.querySelector("input[type=radio], input[type=checkbox]") || btn).click();
@@ -37,7 +47,7 @@
         const group = name ? document.querySelectorAll(`input[type=radio][name="${attr(name)}"]`) : [el];
         const labelOf = (r) => { const l = (r.id && document.querySelector(`label[for="${CSS.escape(r.id)}"]`)) || r.closest("label") || r.parentElement; return norm(l && (l.innerText || l.textContent)); };
         let target = [...group].find((r) => labelOf(r) === norm(f.value));
-        if (!target) target = [...group].find((r) => labelOf(r).includes(norm(f.value)));
+        if (!target) target = [...group].find((r) => holds(labelOf(r), norm(f.value)));
         if (!target) target = [...group].find((r) => r.value === f.value && r.value !== "on");
         if (!target) { report.failed.push({ selector: f.selector, why: "radio option not found: " + f.value }); continue; }
         target.click();
@@ -58,7 +68,7 @@
         // Most comboboxes (react-select, Ashby, Lever) render options synchronously after input.
         const options = [...document.querySelectorAll("[role=option], [class*=option i][id*=option i], li[class*=option i]")].filter((o) => o.offsetParent !== null);
         const want = norm(f.value);
-        const opt = options.find((o) => norm(o.innerText || o.textContent) === want) || options.find((o) => norm(o.innerText || o.textContent).startsWith(want)) || options.find((o) => norm(o.innerText || o.textContent).includes(want)) || options[0];
+        const opt = options.find((o) => norm(o.innerText || o.textContent) === want) || options.find((o) => norm(o.innerText || o.textContent).startsWith(want)) || options.find((o) => holds(norm(o.innerText || o.textContent), want)) || options[0];
         if (opt) {
           opt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
           opt.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));

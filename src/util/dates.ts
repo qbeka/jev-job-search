@@ -4,6 +4,7 @@
  * These helpers turn one into the other and tell whether two are the same day.
  */
 import { FORM } from "../config.js";
+import { holds, negates } from "./words.js";
 
 export type Ymd = { year: number; month: number; day: number };
 
@@ -99,7 +100,7 @@ export function showsValue(want: string, shown: string): boolean {
     return s.startsWith(w) && /^\s*[,.;:(\-\u2013]/.test(s.slice(w.length));
   }
   // One inside the other: a city shown with its region, a link shown without its scheme. A bare number is not loose like that.
-  if ((/[a-z]/.test(w) || w.length >= 4) && (s.includes(w) || w.includes(s))) return true;
+  if ((/[a-z]/.test(w) || w.length >= 4) && (holds(s, w) || holds(w, s))) return true;
   // Numbers: the same digits, or a phone shown with the country code the box added in front.
   const digits = (x: string) => x.replace(/\D/g, "");
   const dw = digits(w);
@@ -114,7 +115,7 @@ export function showsValue(want: string, shown: string): boolean {
   const place = (x: string) => x.split(",")[0]?.trim() ?? "";
   if (w.includes(",") && s.includes(",") && place(w).length >= 3 && place(w) === place(s)) return true;
   // A pick shown as its short form: "Canada" chosen, "+1 CA" shown.
-  if (/[a-z]/.test(w) && s.split(/[^a-z]+/).some((part) => part.length >= 2 && (w.split(/[^a-z]+/)[0] ?? "").startsWith(part))) return true;
+  if (/[a-z]/.test(w) && negates(w) === negates(s) && s.split(/[^a-z]+/).some((part) => part.length >= 2 && (w.split(/[^a-z]+/)[0] ?? "").startsWith(part))) return true;
   const bare = (x: string) => x.replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
   return bare(w) === bare(s);
 }

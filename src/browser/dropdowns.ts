@@ -8,6 +8,7 @@ import type { DumpedField } from "../forms/fields.js";
 import { sleep, type Page } from "./cdp.js";
 import { inFront, norm, shownValues, trace, type Point } from "./session.js";
 import { CHOICE_PATH, showsValue } from "../util/dates.js";
+import { holds } from "../util/words.js";
 
 /** Polls an open dropdown until its options settle, or until `enough` says the wanted one has arrived. */
 async function waitOptions(page: Page, selector: string, typed: boolean, enough?: (opts: string[]) => boolean): Promise<string[]> {
@@ -45,7 +46,7 @@ export function pickOption(options: string[], value: string, hints: string[]): s
   const best = (pool: string[]) => [...pool].sort((a, b) => score(b) - score(a) || a.length - b.length)[0] ?? null;
   const exact = options.filter((o) => norm(o) === want);
   const starts = options.filter((o) => norm(o).startsWith(want));
-  const includes = options.filter((o) => norm(o).includes(want));
+  const includes = options.filter((o) => holds(norm(o), want));
   const pool = exact.length ? exact : starts.length ? starts : includes;
   // A short value ("+1") sits inside many options. With nothing of the candidate's to tell them apart, none of them is picked.
   if (!exact.length && !starts.length && want.length <= FORM.shortAnswerChars && includes.length > 1 && score(best(includes) ?? "") === 0) return null;
