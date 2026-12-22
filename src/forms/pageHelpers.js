@@ -223,6 +223,20 @@
       o.click();
       return true;
     },
+    /** Presses one option of an open list on the element itself, for a list whose rows move under the pointer. */
+    clickOption(sel, label) {
+      const o = optionEls(sel).find((x) => text(x) === label);
+      if (!o) return false;
+      o.scrollIntoView({ block: "nearest", behavior: "instant" });
+      const r = o.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+      o.dispatchEvent(new PointerEvent("pointerdown", at));
+      o.dispatchEvent(new MouseEvent("mousedown", at));
+      o.dispatchEvent(new PointerEvent("pointerup", at));
+      o.dispatchEvent(new MouseEvent("mouseup", at));
+      o.click();
+      return true;
+    },
     /** Moves an open list one screen further down, for a list that only draws the rows in view. False when it is at its end, or does not scroll. */
     scrollOptions(sel) {
       const last = optionEls(sel).pop();
