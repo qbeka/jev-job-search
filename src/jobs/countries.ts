@@ -14,11 +14,11 @@ export const COUNTRIES: Record<string, Country> = {
   India: { code: "IN", names: ["india", "ind", "indian", "bharat"], cities: ["bengaluru", "bangalore", "hyderabad", "pune", "gurugram", "gurgaon", "noida", "greater noida", "mumbai", "bombay", "navi mumbai", "thane", "chennai", "madras", "new delhi", "delhi", "delhi ncr", "ncr", "kolkata", "calcutta", "ahmedabad", "jaipur", "kochi", "cochin", "coimbatore", "chandigarh", "mohali", "indore", "thiruvananthapuram", "trivandrum", "mysuru", "mysore", "bhubaneswar", "nagpur", "vadodara", "visakhapatnam", "lucknow", "surat", "mangaluru", "mangalore"] },
   "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["london", "manchester", "edinburgh", "cambridge", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
   Ireland: { code: "IE", names: ["ireland", "republic of ireland"], cities: ["dublin", "cork", "galway", "limerick"] },
-  Germany: { code: "DE", names: ["germany", "deutschland"], cities: ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf", "leipzig"] },
+  Germany: { code: "DE", names: ["germany", "deutschland"], cities: ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf", "leipzig", "karlsruhe"] },
   France: { code: "FR", names: ["france"], cities: ["paris", "lyon", "toulouse", "nantes", "lille", "grenoble", "sophia antipolis"] },
   Netherlands: { code: "NL", names: ["netherlands", "the netherlands", "holland"], cities: ["amsterdam", "rotterdam", "eindhoven", "utrecht", "the hague", "delft"] },
   Spain: { code: "ES", names: ["spain", "españa", "espana"], cities: ["madrid", "barcelona", "valencia", "seville", "málaga", "malaga"] },
-  Portugal: { code: "PT", names: ["portugal"], cities: ["lisbon", "lisboa", "porto", "braga"] },
+  Portugal: { code: "PT", names: ["portugal"], cities: ["lisbon", "lisboa", "porto", "braga", "almada"] },
   Poland: { code: "PL", names: ["poland", "polska"], cities: ["warsaw", "warszawa", "kraków", "krakow", "wrocław", "wroclaw", "gdańsk", "gdansk", "poznań", "poznan"] },
   Sweden: { code: "SE", names: ["sweden", "sverige"], cities: ["stockholm", "gothenburg", "göteborg", "malmö", "malmo"] },
   Switzerland: { code: "CH", names: ["switzerland", "schweiz", "suisse"], cities: ["zurich", "zürich", "geneva", "genève", "lausanne", "basel"] },
@@ -29,6 +29,10 @@ export const COUNTRIES: Record<string, Country> = {
   Norway: { code: "NO", names: ["norway", "norge"], cities: ["oslo", "bergen", "trondheim"] },
   Belgium: { code: "BE", names: ["belgium", "belgië", "belgique"], cities: ["brussels", "antwerp", "ghent"] },
   Czechia: { code: "CZ", names: ["czechia", "czech republic"], cities: ["prague", "brno"] },
+  Slovakia: { code: "SK", names: ["slovakia", "slovak republic"], cities: ["bratislava", "košice", "kosice"] },
+  "Bosnia and Herzegovina": { code: "BA", names: ["bosnia and herzegovina", "bosnia"], cities: ["sarajevo", "banja luka"] },
+  Croatia: { code: "HR", names: ["croatia", "hrvatska"], cities: ["zagreb", "split, croatia"] },
+  Bulgaria: { code: "BG", names: ["bulgaria"], cities: ["sofia", "plovdiv", "varna"] },
   Romania: { code: "RO", names: ["romania"], cities: ["bucharest", "cluj-napoca", "cluj", "iasi", "iași"] },
   Estonia: { code: "EE", names: ["estonia"], cities: ["tallinn", "tartu"] },
   Lithuania: { code: "LT", names: ["lithuania"], cities: ["vilnius", "kaunas"] },
@@ -71,7 +75,7 @@ export const COUNTRIES: Record<string, Country> = {
   Mexico: { code: "MX", names: ["mexico", "méxico"], cities: ["mexico city", "ciudad de méxico", "guadalajara", "monterrey"] },
   Argentina: { code: "AR", names: ["argentina"], cities: ["buenos aires", "córdoba, argentina"] },
   Colombia: { code: "CO", names: ["colombia"], cities: ["bogotá", "bogota", "medellín", "medellin"] },
-  Chile: { code: "CL", names: ["chile"], cities: ["santiago de chile"] },
+  Chile: { code: "CL", names: ["chile"], cities: ["santiago de chile", "santiago"] },
 };
 
 /** Names long enough to tell apart in text; "UK" is the one two-letter name that never means anything else in a location. */

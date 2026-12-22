@@ -55,22 +55,33 @@ export function parseJobsWithPay(raw: unknown): { jobs: Job[]; next: string | nu
   return { jobs: out, next: page.next_cursor ?? null };
 }
 
-export function jobsWithPayUrl(cursor: string | null): string {
+export function jobsWithPayUrl(cursor: string | null, country?: string): string {
   const u = new URL(DISCOVER.sources.jobsWithPay);
   u.searchParams.set("level", "intern,entry");
   u.searchParams.set("job_type", JOB_TYPES.join(","));
+  if (country) u.searchParams.set("country", country.toLowerCase());
   if (cursor) u.searchParams.set("cursor", cursor);
   return u.toString();
 }
 
-export async function fetchJobsWithPay(): Promise<Job[]> {
+/** One listing, page by page: everywhere, or one country by its two-letter code. A page that fails ends it with what was read. */
+async function readListing(pages: number, country?: string): Promise<Job[]> {
   const jobs: Job[] = [];
   let cursor: string | null = null;
-  for (let i = 0; i < DISCOVER.jobsWithPayPages; i++) {
-    const page = parseJobsWithPay(await getJson(jobsWithPayUrl(cursor), { cacheMs: 30 * 60_000 }));
+  for (let i = 0; i < pages; i++) {
+    const page = parseJobsWithPay(await getJson(jobsWithPayUrl(cursor, country), { cacheMs: 30 * 60_000 }));
     jobs.push(...page.jobs);
     if (!page.next) break;
     cursor = page.next;
   }
   return jobs;
+}
+
+/** The worldwide listing, plus the listing of each country given: the first pages of the worldwide one are mostly in the United States. */
+export async function fetchJobsWithPay(countries: string[] = []): Promise<Job[]> {
+  const [everywhere, ...local] = await Promise.all([
+    readListing(DISCOVER.jobsWithPayPages),
+    ...countries.map((c) => readListing(DISCOVER.home.jobsWithPayPages, c).catch(() => [] as Job[])),
+  ]);
+  return [...everywhere, ...local.flat()];
 }

@@ -7,6 +7,7 @@ import { AREA_WORDS, DISCOVER } from "../config.js";
 import { ageDays, type Job } from "./normalize.js";
 import { locationTier } from "./hardFilters.js";
 import { placeMultiplier, type Wants } from "./wants.js";
+import { yearsAsked } from "./early.js";
 
 /** The words a title might use for an area the person picked: its known spellings, else its own words. */
 function areaWords(area: string): string[] {
@@ -23,7 +24,9 @@ export function promise(job: Job, w: Wants, now = new Date()): number {
   const fresh = 1 - Math.min(1, (age ?? DISCOVER.maxAgeDays / 2) / DISCOVER.maxAgeDays);
   const title = ` ${`${job.title} ${job.category ?? ""}`.toLowerCase().replace(/[^a-z0-9+#]+/g, " ")} `;
   const area = w.areas.some((a) => areaWords(a).some((x) => title.includes(` ${x} `))) ? 1 : 0;
-  return 0.55 * Math.min(1, place) + 0.25 * fresh + 0.2 * area;
+  // Asking for years someone starting out doesn't have costs it its turn, when the posting's text is already here.
+  const years = yearsAsked(job.description) ?? 0;
+  return (0.55 * Math.min(1, place) + 0.25 * fresh + 0.2 * area) * (years >= 3 ? 0.6 : years === 2 ? 0.85 : 1);
 }
 
 /**
