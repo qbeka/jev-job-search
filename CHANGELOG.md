@@ -12,6 +12,9 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- A form's open questions are saved with their options (`asks` in the report), a
+  group of boxes as one question. Your own answer to a right-to-work question
+  counts when the posting's country can't be told.
 - Jake's resume, the one-page layout most software applicants use, ships as
   a second template: `templates --use jake`. A note such as "lead with projects"
   also moves that part to the top.

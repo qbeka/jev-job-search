@@ -21,7 +21,7 @@ import { candidateOptions, closestOptions, readDropdownOptions } from "./dropdow
 import { applyFills, clearBox, TYPED_KINDS, uploadFile, type FillGuide } from "./fill.js";
 import { isProfileKey } from "../profile/fieldKeys.js";
 import { learn, notesFor, signatureOf, type Method } from "../knowledge/sites.js";
-import { blockedReport, comparePages, fieldsBlamed, notOnScreen, showsAnother, showsPlanned, emptyRequired, emptyRequiredFields, isClean, isReady, loadPlan, loadReport, pickNext, savePlan, saveReport, SIGN_IN_REASON, splitFailures, type Failure, type FieldReport, type Fill, type FillReport } from "./report.js";
+import { asksFor, blockedReport, comparePages, fieldsBlamed, notOnScreen, showsAnother, showsPlanned, emptyRequired, emptyRequiredFields, isClean, isReady, loadPlan, loadReport, pickNext, savePlan, saveReport, SIGN_IN_REASON, splitFailures, type Failure, type FieldReport, type Fill, type FillReport } from "./report.js";
 import { signedInNow, signInFor, toFirstPage } from "../accounts/gate.js";
 import { controlStates, dump, goto, inFront, inTurn, install, loadSession, mutateSession, pageFor, settle, shownValues, trace, type Point } from "./session.js";
 
@@ -498,7 +498,7 @@ async function secondLook(page: Page, jev: JevClient, profile: Profile, job: Job
 }
 
 /** Reads the page back against the plan: what each field shows, what did not land, what is still empty. */
-async function readBack(page: Page, d: FieldsDump, plan: FillPlan, failedRaw: Failure[], uploaded = new Set<string>()): Promise<Pick<FillReport, "url" | "state" | "reason" | "fields" | "drafts" | "reviews" | "failed" | "leftBlank" | "missingRequired">> {
+async function readBack(page: Page, d: FieldsDump, plan: FillPlan, failedRaw: Failure[], uploaded = new Set<string>()): Promise<Pick<FillReport, "url" | "state" | "reason" | "fields" | "drafts" | "reviews" | "failed" | "leftBlank" | "missingRequired" | "asks">> {
   const shown = await shownValues(page, plan.fields.map((f) => f.selector));
   const fields = plan.fields.map((f, i) => ({ label: f.label, required: f.required, action: f.action, shown: uploaded.has(f.selector) ? path.basename(f.value ?? "") : shown[i] ?? "", note: f.note }));
   const labelOf = (selector: string) => plan.fields.find((f) => f.selector === selector)?.label ?? selector;
@@ -527,6 +527,7 @@ async function readBack(page: Page, d: FieldsDump, plan: FillPlan, failedRaw: Fa
     failed: holds.map((f) => ({ ...f, label: labelOf(f.selector) })),
     leftBlank: leftBlank.map((f) => ({ ...f, label: labelOf(f.selector) })),
     missingRequired: emptyRequired(d, plan, fields.map((f) => f.shown), states),
+    asks: asksFor(d, emptyRequiredFields(d, plan, fields.map((f) => f.shown), states)),
   };
 }
 
@@ -663,6 +664,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       failed: holds.map((f) => ({ ...f, label: labelOf(f.selector) })),
       leftBlank: leftBlank.map((f) => ({ ...f, label: labelOf(f.selector) })),
       missingRequired: emptyRequired(d, plan, fields.map((f) => f.shown), states),
+    asks: asksFor(d, emptyRequiredFields(d, plan, fields.map((f) => f.shown), states)),
       resolution,
       recalled: recalled.size,
       writerCalled: !sameForm && openFields.some((f) => !recalled.has(f.selector)),

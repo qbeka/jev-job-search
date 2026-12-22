@@ -232,6 +232,8 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
   const category = categoryOf(f);
   if (category !== "authorization" && category !== "sponsorship") return null;
   const truth = truthFor(category, f.label, profile, job);
+  // Nothing in the profile settles it, so the person's own answer to this very question does.
+  if (truth === null && profile.answers.some((a) => plain(a.question) === plain(f.label) && polarity(a.answer) === polarity(value))) return null;
   if (truth === null) return "the question does not name a country and the posting's is not clear, so the answer is yours";
   const said = polarity(value);
   if (said !== null && said !== truth) return `the answer "${value.slice(0, 30)}" does not match the profile, which says ${truth} for ${countryOf(f.label, job, profile)}`;

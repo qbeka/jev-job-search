@@ -17,6 +17,8 @@ import type { WaitingFor } from "../jobs/queue.js";
 export type Fill = { selector: string; kind: string; value: string; picked?: string | undefined; /** Other wordings of the same value, tried in order on a list that does not have the first. */ alternates?: string[] | undefined };
 export type FieldReport = { label: string; required: boolean; action: string; shown: string; note: string | null };
 export type TakeHome = { text: string; url: string };
+/** A required question still open, as a person can be asked it: its own words, and what it lets them choose. */
+export type Ask = { question: string; kind: "text" | "long" | "number" | "date" | "one" | "many" | "tick" | "file"; options: string[] };
 export type FillReport = {
   jobId: string;
   /** A take-home assignment the form mentions, with its link. */
@@ -36,6 +38,8 @@ export type FillReport = {
   /** Optional fields the tool wanted to answer, could not, and left empty. They do not hold the form. */
   leftBlank: { selector: string; label: string; why: string }[];
   missingRequired: string[];
+  /** The same questions with their options, a group of boxes as the one question it is. */
+  asks?: Ask[] | undefined;
   /** True when nothing is left open: every wanted value is on the page and no required field is empty. Only a ready form may be submitted. */
   ready: boolean;
   /** What Claude decided about the fields JEV left open, once resolve has run. */
@@ -113,7 +117,7 @@ export function comparePages(before: FieldsDump, after: FieldsDump): { moved: Ma
 
 /** A report for a job whose form could not be opened or filled at all. */
 export function blockedReport(job: { id: string; company: string; title: string; ats: string; url: string }, reason: string, url = job.url, seconds = 0): FillReport {
-  return { jobId: job.id, company: job.company, title: job.title, ats: job.ats, url, state: "blocked", reason, fields: [], drafts: [], reviews: [], failed: [], leftBlank: [], missingRequired: [], ready: false, page: 1, earlier: [], hasNext: false, seconds, jevCostUsd: 0 };
+  return { jobId: job.id, company: job.company, title: job.title, ats: job.ats, url, state: "blocked", reason, fields: [], drafts: [], reviews: [], failed: [], leftBlank: [], missingRequired: [], asks: [], ready: false, page: 1, earlier: [], hasNext: false, seconds, jevCostUsd: 0 };
 }
 
 /**
@@ -127,6 +131,30 @@ export function emptyRequiredFields(d: FieldsDump, plan: FillPlan, shown: string
   const groupOf = new Map(boxes.map((f) => [f.selector, f.name && boxes.filter((o) => o.name === f.name).length > 1 ? `name:${f.name}` : f.section ? `question:${f.section}` : ""]));
   const answeredGroups = new Set(plan.fields.filter((f, i) => f.kind === "checkbox" && shown[i]).map((f) => groupOf.get(f.selector)).filter((n): n is string => !!n));
   return plan.fields.filter((f, i) => f.required && !shown[i] && states[i] !== "off" && f.action !== "upload" && !(f.kind === "checkbox" && answeredGroups.has(groupOf.get(f.selector) ?? "")));
+}
+
+/** The most options passed on. A longer list (every school, every city) is searched by typing, so it is asked as text. */
+const MAX_ASK_OPTIONS = 80;
+/** What is still open, as questions a person can answer away from the form. */
+export function asksFor(d: FieldsDump, missing: FillPlan["fields"]): Ask[] {
+  const out: Ask[] = [];
+  const add = (a: Ask) => {
+    if (a.question && !out.some((x) => x.question === a.question)) out.push(a);
+  };
+  for (const f of missing) {
+    const field = d.fields.find((x) => x.selector === f.selector);
+    const options = [...new Set((field?.options ?? []).map((o) => o.label.trim()).filter((l) => l && !/^(select|choose|please select|--)/i.test(l)))];
+    if (f.kind === "checkbox") {
+      const box = field;
+      const group = box ? d.fields.filter((x) => x.kind === "checkbox" && (box.name && x.name === box.name ? true : !!box.section && x.section === box.section)) : [];
+      // Boxes under one question are that question. A box on its own is a statement to agree to, or not.
+      if (group.length > 1 && box?.section) add({ question: box.section, kind: "many", options: group.map((x) => x.label) });
+      else add({ question: f.label, kind: "tick", options: [] });
+    } else if (f.kind === "file") add({ question: f.label, kind: "file", options: [] });
+    else if (options.length && options.length <= MAX_ASK_OPTIONS) add({ question: f.label, kind: "one", options });
+    else add({ question: f.label, kind: f.kind === "textarea" ? "long" : f.kind === "number" ? "number" : f.kind === "date" || f.kind === "calendar" ? "date" : "text", options: [] });
+  }
+  return out;
 }
 
 export const emptyRequired = (d: FieldsDump, plan: FillPlan, shown: string[], states: ControlState[]) => emptyRequiredFields(d, plan, shown, states).map((f) => f.label);

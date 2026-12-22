@@ -82,3 +82,19 @@ describe("a question about the country the candidate lives in", () => {
     expect(residenceOf({ ...inUs, address: { ...inUs.address, country: "Germany", countryCode: "DE" } })).toBe("Germany");
   });
 });
+
+describe("a question about the right to work whose country cannot be told", () => {
+  const unclear = field({ kind: "radio", label: "Are you legally authorized to work in the country in which this job is posted?", options: yesNo, required: true });
+  const nowhere = job([]);
+  it("takes the person's own answer to it, and only that answer", () => {
+    const said = (answer: string): Profile => ({ ...inCanada, answers: [...inCanada.answers, { question: unclear.label, answer }] });
+    expect(gateAnswer(unclear, "Yes", inCanada, nowhere)).toMatch(/the answer is yours/);
+    expect(gateAnswer(unclear, "Yes", said("Yes"), nowhere)).toBeNull();
+    expect(gateAnswer(unclear, "No", said("Yes"), nowhere)).toMatch(/the answer is yours/);
+    expect(gateAnswer(unclear, "No", said("No"), nowhere)).toBeNull();
+  });
+  it("never lets an answer overrule the profile when the country is known", () => {
+    const said: Profile = { ...inCanada, answers: [...inCanada.answers, { question: unclear.label, answer: "Yes" }] };
+    expect(gateAnswer(unclear, "Yes", said, usOnly)).toMatch(/does not match the profile/);
+  });
+});
