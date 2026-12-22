@@ -87,7 +87,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("the dashboard page in a real b
     chrome?.kill();
     await new Promise<void>((r) => server.close(() => r()));
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("draws its screens, and sends an answer with the token and only what was typed", async () => {

@@ -57,7 +57,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("the sign-in in a real browser"
     chrome?.kill();
     await Promise.all(boards.map((b) => b.close()));
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   /** A fresh, private tab on a fresh mock board, with the adapter pointed at that board. */

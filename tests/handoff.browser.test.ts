@@ -119,7 +119,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     chrome?.kill();
     await new Promise<void>((r) => server.close(() => r()));
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it("reads an agreement box that opens only once its text was scrolled to the end, and ticks nothing", async () => {
