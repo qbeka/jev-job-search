@@ -22,7 +22,7 @@ import { applyFills, clearBox, TYPED_KINDS, uploadFile, type FillGuide } from ".
 import { isProfileKey } from "../profile/fieldKeys.js";
 import { learn, notesFor, signatureOf, type Method } from "../knowledge/sites.js";
 import { blockedReport, comparePages, fieldsBlamed, notOnScreen, showsAnother, showsPlanned, emptyRequired, emptyRequiredFields, isClean, isReady, loadPlan, loadReport, pickNext, savePlan, saveReport, SIGN_IN_REASON, splitFailures, type Failure, type FieldReport, type Fill, type FillReport } from "./report.js";
-import { signInFor } from "../accounts/gate.js";
+import { signedInNow, signInFor, toFirstPage } from "../accounts/gate.js";
 import { controlStates, dump, goto, inFront, inTurn, install, loadSession, mutateSession, pageFor, settle, shownValues, trace, type Point } from "./session.js";
 
 /** The text of a button that leads from a posting to its form. */
@@ -177,7 +177,15 @@ export async function continueJob(jev: JevClient, profile: Profile, job: Job): P
   try {
     await settle(page);
     await install(page);
-    const all = await dump(page);
+    let all = await dump(page);
+    // Behind a sign-in the person did, the page is the application by construction, whatever its first page asks for.
+    const inside = !all.hasPassword && (await signedInNow(page, applyUrlFor(job), profile.email));
+    // The first time it comes over, a draft the board saved may be open in the middle: every page is read from the start.
+    if (inside && !r.fields.length && !r.earlier.length && (await toFirstPage(page, applyUrlFor(job)))) {
+      await settle(page);
+      await install(page);
+      all = await dump(page);
+    }
     if (all.hasPassword) return saveReport({ ...blockedReport(job, SIGN_IN_REASON, all.url), earlier: r.earlier, page: r.page });
     let before: { kind: string; label: string }[] = [];
     try {
@@ -189,7 +197,7 @@ export async function continueJob(jev: JevClient, profile: Profile, job: Job): P
     const still = before.filter((b) => all.fields.some((f) => keepKey(f) === keepKey(b))).length;
     const samePage = still * 2 >= before.length;
     // A page the tool does not know is looked at before anything is typed: a confirmation, or a site's search box, is not a form.
-    if (!all.fields.length || !(isApplicationForm(all) || (before.length > 0 && samePage))) {
+    if (!all.fields.length || !(inside || isApplicationForm(all) || (before.length > 0 && samePage))) {
       const state = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), all.url, job.id);
       if (state.state === "submitted") return saveReport({ ...r, ready: false, hasNext: false, sent: true, reason: "the page confirms the application" });
       if (state.state !== "application_form" || !(all.fields.length || all.submitSelectors.length)) return saveReport({ ...blockedReport(job, `no form found, page looks like: ${state.state}`, all.url), earlier: r.earlier, page: r.page });

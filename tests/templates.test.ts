@@ -11,6 +11,11 @@ describe("the template language", () => {
   it("reads an outer value from inside a block, and prints nothing for a missing one", () => {
     expect(renderTemplate("{{#rows}}{{name}}:{{.}};{{/rows}}{{missing}}", { name: "N", rows: ["a", "b"] })).toBe("N:a;N:b;");
   });
+  it("prints a heading only over a list that holds something", () => {
+    const t = "{{#rows.length}}<h2>Rows</h2>{{/rows.length}}{{#rows}}{{.}}{{/rows}}";
+    expect(renderTemplate(t, { rows: ["a", "b"] })).toBe("<h2>Rows</h2>ab");
+    expect(renderTemplate(t, { rows: [] })).toBe("");
+  });
   it("refuses an unclosed block", () => {
     expect(() => renderTemplate("{{#x}}no end", { x: [1] })).toThrow(/without its/);
   });
@@ -21,8 +26,9 @@ describe("the template language", () => {
 
 describe("checking a template before it is trusted", () => {
   const stock = new URL("../src/documents/templates/default/", import.meta.url);
-  it("accepts the stock pair", () => {
-    expect(checkTemplate(readFileSync(new URL("resume.html", stock), "utf8"), readFileSync(new URL("cover.html", stock), "utf8"))).toEqual([]);
+  it.each(["default", "jake"])("accepts the shipped pair %s", (name) => {
+    const dir = new URL(`../${name}/`, stock);
+    expect(checkTemplate(readFileSync(new URL("resume.html", dir), "utf8"), readFileSync(new URL("cover.html", dir), "utf8"))).toEqual([]);
   });
   it("names a placeholder the tool does not provide and a required one that is missing", () => {
     const problems = checkTemplate("<p>{{name}} {{salary}}</p>", "<p>{{name}}</p>");

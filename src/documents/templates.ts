@@ -55,10 +55,12 @@ const REQUIRED_COVER = ["name", "paragraphs"];
 /** The placeholders a template uses that the view does not offer, and the required ones it lacks. */
 export function checkTemplate(resumeHtml: string, coverHtml: string | null): string[] {
   const problems: string[] = [];
-  const resumeKeys = new Set<string>([...RESUME_VIEW_KEYS, "title", "company", "location", "when", "bullets", "role", "link", "degree", "field", "minor", "school", "projects.length"]);
+  const resumeKeys = new Set<string>([...RESUME_VIEW_KEYS, "title", "company", "location", "when", "bullets", "role", "link", "degree", "field", "minor", "school", "degreeLine", "label", "items", "education.length", "experience.length", "projects.length", "skillGroups.length"]);
   const coverKeys = new Set<string>(COVER_VIEW_KEYS);
   for (const k of placeholdersIn(resumeHtml)) if (!resumeKeys.has(k)) problems.push(`resume.html uses {{${k}}}, which the tool does not provide`);
-  for (const k of REQUIRED_RESUME) if (!placeholdersIn(resumeHtml).includes(k)) problems.push(`resume.html never uses {{${k}}}`);
+  // The contact line may be printed whole or piece by piece.
+  const used = placeholdersIn(resumeHtml).map((k) => (k === "contactList" ? "contact" : k));
+  for (const k of REQUIRED_RESUME) if (!used.includes(k)) problems.push(`resume.html never uses {{${k}}}`);
   if (coverHtml !== null) {
     for (const k of placeholdersIn(coverHtml)) if (!coverKeys.has(k)) problems.push(`cover.html uses {{${k}}}, which the tool does not provide`);
     for (const k of REQUIRED_COVER) if (!placeholdersIn(coverHtml).includes(k)) problems.push(`cover.html never uses {{${k}}}`);

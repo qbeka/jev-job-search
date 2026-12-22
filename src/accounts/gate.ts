@@ -28,9 +28,21 @@ export async function signInFor(page: Page, applicationUrl: string, opts: { rehe
   const result = await ensureSignedIn(auth, { adapter: found.adapter, tenant: found.tenant, applicationUrl, secrets: store, verifier: client ? mailVerifier(client) : null, rehearsal: !!opts.rehearsal, note: trace });
   trace(`sign-in: ${result.steps.join("; ")}`);
   if (!result.ok) return result;
-  // A draft the board saved opens in the middle. The form is taken back to its first page, so every page is read and checked.
-  for (let i = 0; i < RUN.maxPages && (await auth.click(found.adapter.controls.back)); i++) await sleep(ACCOUNTS.stepMs);
+  await toFirstPage(page, applicationUrl);
   return result;
+}
+
+/** A draft the board saved opens in the middle. The form is taken back to its first page, so every page is read and checked. True when it moved. */
+export async function toFirstPage(page: Page, applicationUrl: string): Promise<boolean> {
+  const found = adapterFor(applicationUrl);
+  if (!found) return false;
+  const auth = cdpAuthPage(page);
+  let moved = 0;
+  while (moved < RUN.maxPages && (await auth.click(found.adapter.controls.back))) {
+    moved++;
+    await sleep(ACCOUNTS.stepMs);
+  }
+  return moved > 0;
 }
 
 /**

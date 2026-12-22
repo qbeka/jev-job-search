@@ -105,6 +105,11 @@ allow, and saves them only after you say yes.
 A marketing or newsletter box is never ticked. At most 3 new accounts are
 made in a day.
 
+You can also keep the tool out of accounts altogether. `npx jev add <link>
+--by-hand` takes a Workday job without one: open it, sign in yourself in the
+tool's window, then run `npx jev carry-on <id>` and the form is filled from
+its first page. Nothing about your password is read or kept.
+
 **You choose no password.** Each new account gets its own long random
 password, made by the tool and kept in your Keychain before anything is
 typed. No two employers share one. To sign in by hand later, open

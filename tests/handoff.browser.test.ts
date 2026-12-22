@@ -28,6 +28,8 @@ vi.mock("../src/browser/report.js", async (load) => ({
   loadPlan: () => held.plan,
   savePlan: (_id: string, dump: unknown, plan: unknown) => (held.plan = { dump, plan }),
 }));
+// A board with accounts, once the person has signed in: its first page asks for a name and nothing that says "application".
+vi.mock("../src/accounts/gate.js", async (load) => ({ ...(await load<typeof import("../src/accounts/gate.js")>()), signedInNow: async (_p: unknown, url: string) => url.endsWith("/inside"), toFirstPage: async () => false }));
 vi.mock("../src/knowledge/sites.js", async (load) => ({ ...(await load<typeof import("../src/knowledge/sites.js")>()), notesFor: () => ({ controls: {} }), learn: () => undefined }));
 // The mapping stands in for JEV: every box it is shown gets "from the tool", so a box it should not have touched gives itself away.
 vi.mock("../src/forms/mapForm.js", async (load) => ({
@@ -39,6 +41,7 @@ vi.mock("../src/forms/mapForm.js", async (load) => ({
   },
 }));
 const { continueJob, keptByPerson } = await import("../src/browser/formRunner.js");
+const { blockedReport } = await import("../src/browser/report.js");
 const { fillDropdown } = await import("../src/browser/dropdowns.js");
 const { dump, install, READ_THROUGH_EXPR } = await import("../src/browser/session.js");
 
@@ -54,6 +57,7 @@ const FORM = `<form onsubmit="return false"><label>First name <input name="first
   <label><input type="checkbox" name="texts"> Send me text messages</label><label><input type="checkbox" name="terms" required> I agree to the privacy notice</label>
   <button type="submit">Submit application</button></form>`;
 
+const INSIDE = `<form onsubmit="return false"><label>Given name <input name="given" required></label><label>Family name <input name="family" required></label><button type="submit">Submit</button></form>`;
 /** A list whose rows move up one as it is pressed, the first time: the press meant for Male ends on Female. */
 const SHIFTS = `<form onsubmit="return false"><div class="field"><label for="g">Gender</label><input id="g" role="combobox" aria-expanded="false" aria-controls="lb" readonly>
   <ul id="lb" role="listbox" hidden style="list-style:none;margin:0;padding:0;position:relative"><li role="option" style="height:30px">Male</li><li role="option" style="height:30px">Female</li><li role="option" style="height:30px">Decline to say</li></ul></div>
@@ -92,7 +96,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
   };
 
   beforeAll(async () => {
-    server = createServer((req, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Apply</title>${req.url === "/gated" ? GATED : req.url === "/shifts" ? SHIFTS : FORM}`));
+    server = createServer((req, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Apply</title>${req.url === "/gated" ? GATED : req.url === "/shifts" ? SHIFTS : req.url === "/inside" ? INSIDE : FORM}`));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     port = await new Promise<number>((resolve) => {
@@ -136,6 +140,18 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     expect(await fillDropdown(page, "#g", "Male", [])).toMatchObject({ why: null });
     expect(await page.evaluate("[moved, g.value]")).toEqual([true, "Male"]);
     page.close();
+  }, 60_000);
+
+  it("takes over a form it never read, once the person has signed in to it", async () => {
+    const page = await open("/inside");
+    const url = `${origin}/inside`;
+    held.plan = null;
+    held.report = { ...blockedReport({ id: "j2", company: "Acme", title: "Intern", ats: "workday", url }, "sign in") };
+    held.asked = [];
+    held.page = page;
+    const r = await continueJob({} as JevClient, { email: "a@example.com", phone: {}, address: {}, answers: [], education: [] } as unknown as Profile, { id: "j2", company: "Acme", title: "Intern", ats: "other", url } as unknown as Job);
+    expect(held.asked.length).toBe(2);
+    expect(r).toMatchObject({ state: "filled", page: 1 });
   }, 60_000);
 
   it("carries on where the person left off and touches nothing they did", async () => {

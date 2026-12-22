@@ -14,7 +14,8 @@ import { jobContext } from "../answers/context.js";
 import type { QueueEntry } from "../jobs/queue.js";
 import type { Profile } from "../profile/schema.js";
 import { hashOf } from "../util/cache.js";
-import { coverHtml, prettyMonth, printPdf, resumeHtml } from "./render.js";
+import { coverHtml, prettyMonth, printPdf, printPicture, resumeHtml } from "./render.js";
+import { activeTemplate } from "./templates.js";
 
 export const Tailored = z.object({
   /** One line under the name: the role the candidate is applying for, in the posting's words. */
@@ -59,6 +60,13 @@ const SYSTEM = [
   "- Cover letter, when asked: greeting, three or four paragraphs, closing. The closing is the sign-off words only (\"Sincerely,\" or \"Thank you for your time,\"); the name is printed under it by the page. Paragraph one names the role and one specific thing from the posting. The middle ties two or three concrete facts to what the posting asks for. The last says what the candidate wants to build there. It reads as the candidate typed it, follows the voice rules, and never claims to have done something the facts do not say. The company's own name and the posting's words are fine; nothing else that is not in the facts.",
   "- Plain words. No hype, no em dashes, no exclamation marks, no first-person in the resume bullets.",
 ].join("\n");
+
+/** How the person wants it written, in their own words, or "". */
+export const resumeNotes = (): string => (existsSync(DOCUMENTS.notes) ? readFileSync(DOCUMENTS.notes, "utf8").trim().slice(0, DOCUMENTS.maxNotes) : "");
+const withNotes = (notes: string) =>
+  notes ? `\n\nHow the candidate wants it written. Follow this for order, emphasis, length and tone. It never overrides the truth rules above, and a fact it mentions that the candidate's facts do not hold is left out:\n${notes}` : "";
+/** The look and the wishes a document was written under, so a rehearsal can tell when they have changed since. */
+const styleNow = () => `${activeTemplate().name}|${hashOf(resumeNotes())}`;
 
 /** What the second pass is told to do with the first draft. It returns the same JSON shape, revised. */
 const REVIEW_RULES = [
@@ -205,7 +213,7 @@ async function tailorJobNow(profile: Profile, entry: QueueEntry, opts: { cover: 
     return { ...have, tailored: saved.tailored, reused: true };
   }
   // A resume never needs the voluntary self-identification answers.
-  const system = `${SYSTEM}\n\nThe candidate:\n${JSON.stringify(candidateContext(profile, { demographics: false }), null, 1)}`;
+  const system = `${SYSTEM}${withNotes(resumeNotes())}\n\nThe candidate:\n${JSON.stringify(candidateContext(profile, { demographics: false }), null, 1)}`;
   const job = jobContext(entry);
   const posting = `${entry.job.company} ${entry.job.title} ${entry.job.description ?? ""}`;
   let prompt = JSON.stringify({ job, write_cover_letter: opts.cover }, null, 1);
@@ -238,24 +246,86 @@ async function tailorJobNow(profile: Profile, entry: QueueEntry, opts: { cover: 
   const dir = documentsDir(entry);
   mkdirSync(dir, { recursive: true });
   const resume = path.join(dir, "resume.pdf");
-  // A resume over the page limit loses its last project bullets, then its last experience bullets, until it fits.
-  let fitted = tailored;
-  for (let round = 0; round < 8; round++) {
-    const pages = await printPdf(resumeHtml(profile, fitted), resume);
-    if (pages <= DOCUMENTS.resumePages) break;
-    const trimmed = trimOnce(fitted);
-    if (!trimmed) break;
-    fitted = trimmed;
-  }
+  const { fitted } = await printFitted(profile, tailored, resume, 8);
   let cover: string | null = null;
   if (opts.cover && fitted.coverLetter) {
     cover = path.join(dir, "cover.pdf");
     await printPdf(coverHtml(profile, entry, fitted), cover);
   }
-  writeFileSync(path.join(dir, "tailored.json"), JSON.stringify({ fingerprint: tailorFingerprint(profile), job: { id: entry.job.id, company: entry.job.company, title: entry.job.title, url: entry.job.url }, at: new Date().toISOString(), tailored: fitted }, null, 2));
+  writeFileSync(path.join(dir, "tailored.json"), JSON.stringify({ fingerprint: tailorFingerprint(profile), style: styleNow(), job: { id: entry.job.id, company: entry.job.company, title: entry.job.title, url: entry.job.url }, at: new Date().toISOString(), tailored: fitted }, null, 2));
   writeFileSync(path.join(dir, "resume.md"), resumeMarkdown(profile, fitted));
   const letter = fitted.coverLetter;
   return { dir, resume, cover, coverText: letter ? [letter.greeting, ...letter.paragraphs, letter.closing].join("\n\n") : null, json: path.join(dir, "tailored.json"), tailored: fitted, reused: false };
+}
+
+/** Prints a resume. One over the page limit loses its last project bullets, then its last experience bullets, until it fits. */
+async function printFitted(profile: Profile, t: Tailored, file: string, rounds: number): Promise<{ fitted: Tailored; pages: number }> {
+  let fitted = t;
+  let pages = await printPdf(resumeHtml(profile, fitted), file);
+  for (let round = 1; round < rounds && pages > DOCUMENTS.resumePages; round++) {
+    const trimmed = trimOnce(fitted);
+    if (!trimmed) break;
+    fitted = trimmed;
+    pages = await printPdf(resumeHtml(profile, fitted), file);
+  }
+  return { fitted, pages };
+}
+
+/**
+ * Before a rehearsal: a document written under another template or other wishes is written again,
+ * so what is reviewed looks the way the person asked. A sending run never does this: what was
+ * reviewed is what goes.
+ */
+export async function restyle(profile: Profile, entries: QueueEntry[]): Promise<void> {
+  const now = styleNow();
+  for (const e of entries) {
+    const have = documentsFor(e.job.id, profile);
+    if (!have) continue;
+    const saved = JSON.parse(readFileSync(have.json, "utf8")) as { style?: string };
+    if ((saved.style ?? `default|${hashOf("")}`) === now) continue;
+    await tailorJob(profile, e, { cover: !!have.cover, fresh: true }).catch((err: unknown) => console.log(`   kept the resume written earlier: ${err instanceof Error ? err.message : String(err)}`));
+  }
+}
+
+/** The whole profile as a resume, with nothing written: the person's own bullets, in the order they keep them. */
+export function plainResume(profile: Profile): Tailored {
+  const { languages, frameworks, tools } = profile.skills;
+  return {
+    headline: "",
+    summary: "",
+    skills: [...languages, ...frameworks, ...tools],
+    experience: profile.experience.map((e) => ({ company: e.company, title: e.title, bullets: e.bullets })),
+    projects: profile.projects.map((p) => ({ name: p.name, bullets: p.bullets })),
+    keywordsCovered: [],
+    keywordsMissing: [],
+  };
+}
+
+/**
+ * A resume for no posting in particular, from the profile. Without wishes it is the profile's own
+ * words, laid out. With them the writer picks, orders and shortens, under the same truth check as a
+ * tailored one. Written to documents/made/resume.pdf, with a picture of its first page.
+ */
+export async function makeResume(profile: Profile, notes = resumeNotes()): Promise<{ resume: string; picture: string; pages: number; written: boolean }> {
+  if (!profile.experience.length && !profile.projects.length && !profile.education.length) throw new Error("the profile has no education, experience or projects to put on a resume");
+  let t = plainResume(profile);
+  if (notes) {
+    const system = `${SYSTEM}${withNotes(notes.slice(0, DOCUMENTS.maxNotes))}\n\nThe candidate:\n${JSON.stringify(candidateContext(profile, { demographics: false }), null, 1)}`;
+    const ask = { job: "None. Write the candidate's general resume, for the kind of roles their facts say they want. Keep every project that shows skill.", write_cover_letter: false };
+    t = parse(await runWriter(JSON.stringify(ask, null, 1), system, { purpose: "tailor", jobId: "made" }));
+    let claims = unsupportedClaims(t, profile, "");
+    if (claims.length) {
+      t = parse(await runWriter(JSON.stringify({ ...ask, remove_these_claims_the_facts_do_not_support: claims, previous_draft: t }, null, 1), system, { purpose: "tailor", jobId: "made" }));
+      claims = unsupportedClaims(t, profile, "");
+      if (claims.length) throw new Error(`the draft still claims what the profile does not say: ${claims.slice(0, 8).join(", ")}`);
+    }
+  }
+  mkdirSync(DOCUMENTS.made, { recursive: true });
+  const resume = path.join(DOCUMENTS.made, "resume.pdf");
+  const picture = path.join(DOCUMENTS.made, "resume.png");
+  const { fitted, pages } = await printFitted(profile, t, resume, 14);
+  await printPicture(resumeHtml(profile, fitted), picture);
+  return { resume, picture, pages, written: Boolean(notes) };
 }
 
 /** Drops one bullet: the last of the last project with more than one, else the last of the last job with more than one. */

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProfileSchema } from "../src/profile/schema.js";
-import { machineTells, Tailored, resumeMarkdown, trimOnce, unsupportedClaims } from "../src/documents/tailor.js";
-import { coverHtml, escapeHtml, pdfPages, resumeHtml } from "../src/documents/render.js";
+import { machineTells, plainResume, Tailored, resumeMarkdown, trimOnce, unsupportedClaims } from "../src/documents/tailor.js";
+import { coverHtml, escapeHtml, pdfPages, resumeHtml, resumeView, skillGroups } from "../src/documents/render.js";
+import { renderTemplate } from "../src/documents/template.js";
 import { fileBoxWants } from "../src/forms/mapForm.js";
 
 const profile = ProfileSchema.parse(JSON.parse(readFileSync(new URL("../data/profile.example.json", import.meta.url), "utf8")));
@@ -109,5 +110,30 @@ describe("a cover letter box", () => {
     expect(fileBoxWants(box("Cover Letter (Attach)"))).toBe("cover");
     expect(fileBoxWants(box("Resume/CV"))).toBe("resume");
     expect(fileBoxWants(box("Portfolio"))).toBe("other");
+  });
+});
+
+describe("a resume made from the profile alone", () => {
+  const jake = readFileSync(new URL("../src/documents/templates/jake/resume.html", import.meta.url), "utf8");
+  it("holds only the person's own words, and passes the truth gate", () => {
+    const t = plainResume(profile);
+    expect(t.experience.flatMap((e) => e.bullets)).toEqual(profile.experience.flatMap((e) => e.bullets));
+    expect(unsupportedClaims(t, profile, "")).toEqual([]);
+  });
+  it("prints in Jake's order, school first and skills last, with no summary", () => {
+    const html = renderTemplate(jake, resumeView(profile, plainResume(profile)));
+    const at = ["Education", "Experience", "Projects", "Technical Skills"].map((h) => html.indexOf(`<h2>${h}</h2>`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).not.toContain("{{");
+    expect(html).not.toContain(profile.summary);
+  });
+  it("leaves out the heading of a part the profile has nothing for", () => {
+    const html = renderTemplate(jake, resumeView({ ...profile, projects: [] }, plainResume({ ...profile, projects: [] })));
+    expect(html).not.toContain("<h2>Projects</h2>");
+  });
+  it("puts each skill under the heading the profile keeps it in", () => {
+    const [lang, tool] = [profile.skills.languages[0]!, profile.skills.tools[0]!];
+    expect(skillGroups(profile, [tool, "Something new", lang])).toEqual([{ label: "Languages", items: lang }, { label: "Developer Tools", items: tool }, { label: "Also", items: "Something new" }]);
   });
 });
