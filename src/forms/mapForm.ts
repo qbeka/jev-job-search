@@ -199,7 +199,7 @@ export function truthFor(category: Category, label: string, profile: Profile, jo
 }
 
 /** What binds or exposes the person beyond the application itself. A general yes to terms and notices never covers these. */
-const BINDING = /\bNDA\b|non-?disclosure|confidentiality agreement|arbitrat|class action|jury trial|non-?compet|non-?solicit|background (?:check|screening|investigation)|consumer report|credit (?:check|report)|drug (?:test|screen)|polygraph|criminal|penalt(?:y|ies) of (?:law|perjury)|assignment of inventions?/i;
+const BINDING = /\bNDA\b|non-?disclosure|confidentiality agreement|arbitrat|class action|jury trial|non-?compet|non-?solicit|background (?:check|screening|investigation)|consumer report|credit (?:check|report)|drug (?:test|screen)|polygraph|criminal|penalt(?:y|ies) of (?:law|perjury)|assignment of inventions?|\b(?:I-9|W-4|TD1)\b|government (?:form|application)/i;
 const AGREES = /\b(i agree|tick)\b/i;
 
 /**

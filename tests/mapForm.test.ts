@@ -104,7 +104,7 @@ describe("questionsFor", () => {
     // A general yes covers site terms, never something that binds the person.
     const routine = { ...profile, answers: [...profile.answers, { question: "Site terms, notices and acknowledgements needed to apply", answer: "I agree. Tick them." }] };
     expect(planField(field({ kind: "checkbox", label: "I accept the terms of use" }), sure, routine, j)).toMatchObject({ action: "fill" });
-    for (const label of ["I agree to the Arbitration Agreement", "I acknowledge and accept the NDA", "I consent to a complete background check"]) {
+    for (const label of ["I agree to the Arbitration Agreement", "I acknowledge and accept the NDA", "I consent to a complete background check", "I certify my Form W-4 is correct"]) {
       expect(planField(field({ kind: "checkbox", label }), sure, routine, j)).toMatchObject({ action: "review" });
       expect(gateAnswer(field({ kind: "checkbox", label }), "true", routine, j)).toMatch(/yours to decide/);
     }
