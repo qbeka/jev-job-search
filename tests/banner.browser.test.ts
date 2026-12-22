@@ -38,15 +38,17 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a cookie banner over a form", 
     throw new Error("headless Chrome did not start");
   }, 90_000);
   afterAll(async () => {
-    chrome?.kill();
-    await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  });
+    const gone = new Promise<void>((r) => chrome.once("exit", () => r()));
+    chrome.kill();
+    await Promise.race([gone, sleep(5000)]);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }, 30_000);
 
   const on = async (html: string) => {
     const t = (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(`data:text/html,${encodeURIComponent(html)}`)}`, { method: "PUT" }).then((r) => r.json())) as Target;
     const page = await Page.attach(t);
-    await sleep(300);
+    // A cold Chrome on a shared Windows machine draws the page late.
+    for (let i = 0; i < 100 && !(await page.evaluate<boolean>("document.readyState === 'complete' && !!document.querySelector('#team')").catch(() => false)); i++) await sleep(100);
     await install(page);
     const answered = await clearBanner(page, ["#team"]);
     const title = await page.evaluate<string>("document.title");
@@ -54,12 +56,12 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a cookie banner over a form", 
     return { answered, title };
   };
 
-  it("declines it, and never accepts", async () => {
+  it("declines it, and never accepts", { timeout: 30_000 }, async () => {
     expect(await on(form + sheet("We use cookies.", ["Cookies settings", "Accept all", "Decline all"]))).toEqual({ answered: true, title: "Decline all" });
     expect(await on(form + sheet("We use cookies.", ["Accept all", "Only necessary cookies"]))).toEqual({ answered: true, title: "Only necessary cookies" });
   });
 
-  it("leaves the page alone when there is no way to decline, no cookie banner, or nothing in the way", async () => {
+  it("leaves the page alone when there is no way to decline, no cookie banner, or nothing in the way", { timeout: 30_000 }, async () => {
     expect((await on(form + sheet("We use cookies.", ["Accept all"]))).answered).toBe(false);
     expect((await on(form + sheet("Arbitration agreement", ["Agree", "Decline"]))).answered).toBe(false);
     expect((await on(`${form}<p>We use cookies.</p><button>Decline</button>`)).answered).toBe(false);
