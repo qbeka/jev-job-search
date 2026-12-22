@@ -3,7 +3,7 @@
  * that has its own "Decline" button and no cookie banner is left alone. Skipped without Chrome.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { createServer as netServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +12,7 @@ import { clearBanner } from "../src/browser/banner.js";
 import { Page, sleep, type Target } from "../src/browser/cdp.js";
 import { install } from "../src/browser/session.js";
 import { BROWSER, childEnv } from "../src/config.js";
+import { dropProfile } from "./dropProfile.js";
 
 const form = `<label>Team <select id="team"><option>Payments</option></select></label>`;
 const sheet = (words: string, buttons: string[]) =>
@@ -41,7 +42,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a cookie banner over a form", 
     const gone = new Promise<void>((r) => chrome.once("exit", () => r()));
     chrome.kill();
     await Promise.race([gone, sleep(5000)]);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    dropProfile(profile);
   }, 30_000);
 
   const on = async (html: string) => {

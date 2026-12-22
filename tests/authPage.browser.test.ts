@@ -5,7 +5,7 @@
  * another site is stopped at the hop. Skipped where Chrome is not installed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,6 +21,7 @@ import { Page, sleep, type Target } from "../src/browser/cdp.js";
 import { dump, goto, install } from "../src/browser/session.js";
 import { ACCOUNTS, BROWSER, childEnv } from "../src/config.js";
 import { startMockBoard, type MockBoard } from "./helpers/workdayMock.js";
+import { dropProfile } from "./dropProfile.js";
 
 // Made up for the test, and sent only to a server on this machine.
 const EMAIL = "candidate@example.com";
@@ -57,7 +58,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("the sign-in in a real browser"
     chrome?.kill();
     await Promise.all(boards.map((b) => b.close()));
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    dropProfile(profile);
   });
 
   /** A fresh, private tab on a fresh mock board, with the adapter pointed at that board. */

@@ -128,3 +128,31 @@ describe("a question that names a country outside North America", () => {
     expect(valueForJob(inCanada, uk, "requires_sponsorship", visa.label)).toBe("Yes");
   });
 });
+
+describe("a posting whose country is written another way", () => {
+  const visa = field({ kind: "radio", label: "Will you now or in the future require sponsorship for employment visa status?", options: yesNo, required: true });
+  const h1b = field({ kind: "radio", label: "Will you now, or in the future, require sponsorship for employment visa status (e.g. H-1B visa status)?", options: yesNo, required: true });
+
+  it("reads states and provinces written out", () => {
+    for (const where of ["North Carolina", "Fort Worth, Texas", "Northern Virginia", "Albuquerque, New Mexico"]) expect(countryOf(visa.label, job([where]), inCanada)).toBe("United States");
+    for (const where of ["London, Ontario", "Nova Scotia"]) expect(countryOf(visa.label, job([where]), inUs)).toBe("Canada");
+    expect(countryOf(visa.label, job(["Mexico City"]), inUs)).toBe("Mexico");
+    expect(gateAnswer(visa, "Yes", inCanada, job(["North Carolina"]))).toBeNull();
+  });
+
+  it("reads the visa a question names, and what the posting says, when the location is only Remote", () => {
+    const remote = (description: string) => ({ ...job(["Remote"]), description });
+    expect(countryOf(h1b.label, job(["Remote"]), inCanada)).toBe("United States");
+    expect(countryOf(visa.label, remote("Benefits: medical, dental and a 401(k) match."), inCanada)).toBe("United States");
+    expect(countryOf(visa.label, remote("You must be located in Germany."), inCanada)).toBe("Germany");
+    // Only mentioned, or placed in two countries: still the person's to say.
+    expect(countryOf(visa.label, remote("Our customers are banks in Germany."), inCanada)).toBeNull();
+    expect(countryOf(visa.label, remote("Candidates must be based in Canada. We offer a 401(k)."), inCanada)).toBeNull();
+    expect(countryOf(visa.label, job(["Remote"]), inCanada)).toBeNull();
+  });
+
+  it("is settled when every country it lists gives the same answer", () => {
+    expect(gateAnswer(visa, "Yes", inCanada, job(["Berlin", "Singapore"]))).toBeNull();
+    expect(gateAnswer(visa, "No", inCanada, job(["Berlin", "Singapore"]))).not.toBeNull();
+  });
+});

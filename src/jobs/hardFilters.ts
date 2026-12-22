@@ -19,22 +19,26 @@ const US_STATE = /\b(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD
 const US_CITY = /united states|\bUSA?\b|\bSF\b|\bNYC\b|\bLA\b|new york|san francisco|south san francisco|seattle|austin|boston|chicago|los angeles|bay area|palo alto|menlo park|mountain view|sunnyvale|san jose|redwood city|san mateo|santa clara|cupertino|oakland|berkeley|denver|atlanta|dallas|houston|miami|washington|arlington|bellevue|redmond|kirkland|portland|phoenix|philadelphia|pittsburgh|detroit|minneapolis|salt lake|las vegas|san diego|irvine|raleigh|durham|charlotte|nashville|columbus|cambridge, ma|jersey city|brooklyn|manhattan/i;
 const CA_PROVINCE = /\b(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b|\bCanada\b|Toronto|Vancouver|Montreal|Montréal|Calgary|Edmonton|Ottawa|Waterloo|Kitchener|Victoria|Winnipeg|Halifax|Québec|Quebec|Mississauga|Burnaby|Markham/i;
 
+/** States and provinces written out: "North Carolina", "Fort Worth, Texas". Georgia is left to its cities, since it is also a country. */
+const US_STATE_NAME = /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i;
+const CA_PROVINCE_NAME = /\b(alberta|british columbia|manitoba|new brunswick|newfoundland|nova scotia|ontario(?!,? (?:ca|california)\b)|prince edward island|saskatchewan)\b/i;
+
 export type LocationTier = "vancouver" | "canada" | "remote" | "us" | "international" | "unclear";
 
 /** The country a posting's locations name, when one of them does: "San Francisco, Remote" is the United States, "KOHO (CAN), Remote" is Canada. */
 export function countryOfLocations(locations: string[]): "Canada" | "United States" | null {
   const all = locations.join(" | ");
-  if (CA_PROVINCE.test(all) || /\bCAN\b/.test(all)) return "Canada";
-  if (US_STATE.test(all) || US_CITY.test(all)) return "United States";
+  if (CA_PROVINCE.test(all) || CA_PROVINCE_NAME.test(all) || /\bCAN\b/.test(all)) return "Canada";
+  if (US_STATE.test(all) || US_STATE_NAME.test(all) || US_CITY.test(all)) return "United States";
   return null;
 }
 
 export function locationTier(locations: string[]): LocationTier {
   const all = locations.join(" | ");
   if (/vancouver|burnaby|richmond, bc|surrey, bc/i.test(all)) return "vancouver";
-  if (CA_PROVINCE.test(all)) return "canada";
+  if (CA_PROVINCE.test(all) || CA_PROVINCE_NAME.test(all)) return "canada";
   if (/remote/i.test(all) && !/remote.*(us|united states|usa)\b/i.test(all)) return "remote";
-  if (US_STATE.test(all) || US_CITY.test(all)) return "us";
+  if (US_STATE.test(all) || US_STATE_NAME.test(all) || US_CITY.test(all)) return "us";
   if (/remote/i.test(all)) return "remote";
   if (all.trim() === "") return "unclear";
   return "international";
