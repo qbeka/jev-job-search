@@ -59,8 +59,7 @@ async function openForm(page: Page, job: Job): Promise<FieldsDump> {
     d = await dump(page);
   }
   // A cookie banner laid over the form takes every click meant for a dropdown, so it is answered before the filling starts.
-  const shown = d.fields.filter((f) => f.kind !== "file").map((f) => f.selector);
-  if (shown.length) await clearBanner(page, [shown[0]!, shown[shown.length >> 1]!, shown[shown.length - 1]!]);
+  if (d.fields.length) await clearBanner(page);
   return d;
 }
 

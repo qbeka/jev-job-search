@@ -86,7 +86,7 @@ export async function submitJob(jev: JevClient, jobId: string, opts: { force?: b
       if (!p.ok) throw new Error(`Submit control ${pick.selector} is not on the page.`);
       // A cookie banner over the button would take the click. It is answered with its most private choice
       // (necessary cookies only), never with "accept all". If the button is still covered, it is pressed from script.
-      if (await clearBanner(page, [pick.selector])) p = await page.awj<Point>("point", pick.selector);
+      if ((await page.awj<string>("coveredBy", pick.selector)) && (await clearBanner(page))) p = await page.awj<Point>("point", pick.selector);
       opts.onClick?.();
       if (await page.awj<string>("coveredBy", pick.selector)) await page.awj<boolean>("press", pick.selector);
       else await page.click(p.x, p.y);

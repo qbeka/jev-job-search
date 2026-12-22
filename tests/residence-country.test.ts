@@ -98,3 +98,33 @@ describe("a question about the right to work whose country cannot be told", () =
     expect(gateAnswer(unclear, "Yes", said, usOnly)).toMatch(/does not match the profile/);
   });
 });
+
+describe("a question that names a country outside North America", () => {
+  const uk = job(["London, UK", "Glasgow, UK"]);
+  const right = field({ kind: "radio", label: "Do you have the permanent and unrestricted right to work in the UK for a minimum of 3 years?", options: yesNo, required: true });
+  const visa = field({ kind: "radio", label: "Will you now, or in the future, require visa or immigration sponsorship to maintain employment in the UK?", options: yesNo, required: true });
+  const listed = (authorizedCountries: string[]): Profile => ({ ...example, workAuthorization: { ...example.workAuthorization, authorizedCountries, authorizedWithSponsorshipLater: [] } });
+
+  it("is answered from the profile, and never with what the profile does not say", () => {
+    expect(gateAnswer(right, "No", inCanada, uk)).toBeNull();
+    expect(gateAnswer(visa, "Yes", inCanada, uk)).toBeNull();
+    expect(gateAnswer(right, "Yes", inCanada, uk)).toMatch(/says No for United Kingdom/);
+    expect(gateAnswer(right, "Yes", listed(["UK"]), uk)).toBeNull();
+    expect(gateAnswer(visa, "No", listed(["UK"]), uk)).toBeNull();
+  });
+
+  it("does not read the word us as a country", () => {
+    const ask = "Will you now or in the future need us to sponsor you?";
+    expect(countryOf(ask, uk, inCanada)).toBe("United Kingdom");
+    expect(countryOf(ask, job(["Toronto, ON"]), inUs)).toBe("Canada");
+    expect(countryOf("Are you authorized to work in the US?", uk, inCanada)).toBe("United States");
+  });
+
+  it("is left to the person when free movement or an unclear entry may settle it", () => {
+    const germany = field({ kind: "radio", label: "Are you legally authorized to work in Germany?", options: yesNo, required: true });
+    for (const p of [listed(["Poland"]), listed(["European Union"])]) expect(gateAnswer(germany, "No", p, job(["Berlin"]))).toMatch(/yours/);
+    expect(gateAnswer(right, "No", listed(["Ireland"]), uk)).toMatch(/yours/);
+    expect(valueForJob(listed(["Poland"]), job(["Berlin"]), "authorized_to_work", germany.label)).toBeNull();
+    expect(valueForJob(inCanada, uk, "requires_sponsorship", visa.label)).toBe("Yes");
+  });
+});
