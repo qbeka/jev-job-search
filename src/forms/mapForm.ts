@@ -91,7 +91,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 11;
+const PLAN_VERSION = 12;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
@@ -184,11 +184,51 @@ export function truthFor(category: Category, label: string, profile: Profile, jo
 /** True when the person's standing answers say the tool may accept agreements for them. */
 export const approvesAgreements = (profile: Profile): boolean => profile.answers.some((a) => /agreement|acknowledg|terms|attestation/i.test(a.question) && /\b(i agree|tick)\b/i.test(a.answer));
 
+/** "Have you applied to us before?" Nothing in a resume settles it. "Applied machine learning" is not it. */
+const APPLIED_Q = /\bappl(?:ied|y) (?:here|to|with|for|at)\b[^?]*\b(?:before|previously|in the past|(?:past|last) \w+ (?:days|weeks|months|years?))\b|\b(?:previously|ever|already|recently) (?:applied|submitted an application)\b(?! (?:machine|deep|statistic|math))|\b(?:previous|prior|past) applications?\b/i;
+/** "Are you active on our platform?" asks about the person's own use of the product. */
+const PLATFORM_Q = /\bactive on (?:the|our|this) (?:platform|app|site|service)\b/i;
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const mentions = (text: string, name: string) => plain(name).length > 1 && ` ${plain(text)} `.includes(` ${plain(name)} `);
+
+export const asksAppliedBefore = (label: string): boolean => APPLIED_Q.test(label);
+
+/**
+ * Whether the candidate applied to this employer before, from their standing answers only. An answer to
+ * "Which companies have you applied to before?" is the whole list, so a company not on it is No. One to
+ * "Some companies you have applied to before" can only ever say Yes. Null when they have not said.
+ */
+export function appliedBefore(label: string, profile: Profile, job: Pick<Job, "company">): "Yes" | "No" | null {
+  const about = `${label} ${job.company}`;
+  const own = profile.answers.find((a) => plain(a.question) === plain(label) || (APPLIED_Q.test(a.question) && mentions(a.question, job.company)));
+  const said = own ? polarity(own.answer) : null;
+  if (said) return said;
+  const lists = profile.answers.filter((a) => /^(which|some) (companies|employers)\b.*\bappl(ied|y)\b/i.test(a.question.trim()));
+  if (lists.some((a) => a.answer.split(/[,;\n]+/).some((name) => mentions(about, name)))) return "Yes";
+  return lists.some((a) => /^which/i.test(a.question.trim())) ? "No" : null;
+}
+
+/** True for a question about the person's own use of the company's product that nothing in the profile speaks to. */
+function unknownUse(label: string, profile: Profile, job: Pick<Job, "company">): boolean {
+  const name = job.company.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const uses = name.length > 1 && new RegExp(`\\b(?:experience|familiar(?:ity)?|experienced) with ${name}(?![\\p{L}\\p{N}])|\\b(?:use|used|using|user of|customer of|account with) ${name}(?![\\p{L}\\p{N}])|${name} (?:user|customer|account|member)\\b`, "iu").test(label);
+  if (!uses && !PLATFORM_Q.test(label)) return false;
+  const { answers, facts, skills, experience, projects, summary } = profile;
+  return !answers.some((a) => plain(a.question) === plain(label)) && !mentions(JSON.stringify({ answers, facts, skills, experience, projects, summary }), job.company);
+}
+
 /**
  * Why an answer about the right to work may not go in, or null when it may: the option must say
  * what the profile says for the country the question means. Used for JEV's picks and the writer's.
  */
 export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, value: string, profile: Profile, job: Job): string | null {
+  if (asksAppliedBefore(f.label)) {
+    const truth = appliedBefore(f.label, profile, job);
+    if (truth === null) return "only you know whether you applied to them before";
+    const said = polarity(value);
+    return said !== null && said !== truth ? `the answer "${value.slice(0, 30)}" does not match your standing answers, which say ${truth}` : null;
+  }
+  if (f.kind !== "text" && f.kind !== "textarea" && unknownUse(f.label, profile, job)) return "only you know whether you use their product";
   const category = categoryOf(f);
   if (category !== "authorization" && category !== "sponsorship") return null;
   const truth = truthFor(category, f.label, profile, job);
@@ -507,6 +547,14 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
   }
   if (SIGNATURE_LABEL.test(f.label)) return { ...base, action: "review", key: "signature", value: null, confidence: 1, note: "signing an agreement is for the candidate to do" };
   if (isSlotChoice(f)) return { ...base, action: "review", key: "schedule", value: null, confidence: 1, note: "choosing a date or a time slot is for the candidate to do" };
+  if (asksAppliedBefore(f.label) && f.kind !== "checkbox") {
+    const truth = appliedBefore(f.label, profile, job);
+    if (truth === null) return f.required
+      ? { ...base, action: "review", key: "unknown", value: null, confidence: 1, note: "only you know whether you applied to them before" }
+      : { ...base, action: "skip", key: "leave_blank", value: null, confidence: 1, note: "optional, and only the candidate knows" };
+    const opt = f.options.find((o) => polarity(o.label) === truth);
+    if (opt) return { ...base, action: "fill", key: "previously_applied", value: f.kind === "select" ? opt.value : opt.label, optionLabel: opt.label, confidence: 1, note: "from the standing answers" };
+  }
   if (!answer) return { ...base, action: "review", key: "unknown", value: null, confidence: 0, note: "no answer" };
 
   if (f.kind === "checkbox") {

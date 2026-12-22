@@ -76,7 +76,7 @@ export const PROFILE_KEYS = {
   answer_no: "A yes or no question about the candidate whose truthful answer, from the facts, is No (previously employed here, has a non-compete, needs an accommodation, is a former intern, related to an employee)",
   consent_yes: "Consent, acknowledgement, privacy notice or terms checkbox that must be accepted to apply",
   notifications_opt_in: "Marketing or job alert opt in that is optional",
-  previously_applied: "Whether the candidate has applied or worked at this company before",
+  previously_applied: "Whether the candidate has applied to this company before",
   referral_name: "Name of a referring employee",
   hackathons: "Hackathon or competition record",
 } as const;
@@ -169,7 +169,7 @@ export function valueFor(profile: Profile, key: ProfileKey): string | null {
     case "answer_no": return "No";
     case "consent_yes": return "Yes";
     case "notifications_opt_in": return null;
-    case "previously_applied": return "No";
+    case "previously_applied": return null; // only the standing answers say: see appliedBefore
     case "referral_name": return null;
     case "hackathons": return profile.facts.find((f) => /hackathon/i.test(f)) ?? null;
   }
