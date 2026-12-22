@@ -34,7 +34,9 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
-- The stock resume template now prints its "Projects" heading.
+
+- A cookie banner that covers the whole form is declined before filling starts. Before, it was only declined at Submit, so dropdowns under it could not be opened.
+ The stock resume template now prints its "Projects" heading.
 - A dropdown whose rows shift as they are pressed can take the click on the
   row beside the wanted one. The pick is checked against the list's other
   options and made again on the wanted row itself.

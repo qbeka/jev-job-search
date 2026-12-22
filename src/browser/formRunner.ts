@@ -16,6 +16,7 @@ import type { Profile } from "../profile/schema.js";
 import { loadMemory, recallExact, recallForm, recallSameFields, recallSimilar, remember, saveMemory, type Recalled } from "../answers/memory.js";
 import { contextFingerprint, resolveOpenFields, type OpenField, type Resolution } from "../answers/resolve.js";
 import type { QueueEntry } from "../jobs/queue.js";
+import { clearBanner } from "./banner.js";
 import { closeTab, ensureBrowser, newTab, Page, sleep } from "./cdp.js";
 import { candidateOptions, closestOptions, readDropdownOptions } from "./dropdowns.js";
 import { applyFills, clearBox, TYPED_KINDS, uploadFile, type FillGuide } from "./fill.js";
@@ -57,6 +58,9 @@ async function openForm(page: Page, job: Job): Promise<FieldsDump> {
     await goto(page, fallback);
     d = await dump(page);
   }
+  // A cookie banner laid over the form takes every click meant for a dropdown, so it is answered before the filling starts.
+  const shown = d.fields.filter((f) => f.kind !== "file").map((f) => f.selector);
+  if (shown.length) await clearBanner(page, [shown[0]!, shown[shown.length >> 1]!, shown[shown.length - 1]!]);
   return d;
 }
 
