@@ -37,14 +37,16 @@ export function resumeView(profile: Profile, t: Tailored): View {
     const src = profile.projects.find((x) => x.name.toLowerCase().includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(x.name.toLowerCase()));
     return { name: p.name, role: src?.role ?? "", link: src?.link ? src.link.replace(/^https?:\/\/(www\.)?/, "") : "", when: src ? span(src.start, src.end, /present|current|now/i.test(src.end) || !src.end) : "", bullets: p.bullets };
   });
-  const education = profile.education.map((e) => ({ degree: e.degree, field: e.field, minor: e.minor ?? "", school: e.school, when: `${e.startYear} to ${e.status === "in_progress" ? "expected " : ""}${monthYear(e.gradMonth, e.gradYear)}` }));
+  const education = profile.education.map((e) => ({ degree: e.degree, field: e.field, minor: e.minor ?? "", degreeLine: `${[e.degree, e.field].filter(Boolean).join(" in ")}${e.minor ? `, minor in ${e.minor}` : ""}`, school: e.school, when: `${e.startYear} to ${e.status === "in_progress" ? "expected " : ""}${monthYear(e.gradMonth, e.gradYear)}` }));
   return {
     name: `${profile.name.first} ${profile.name.last}`,
     headline: t.headline,
     contact: contactText(profile),
+    contactList: contactBits(profile),
     summary: t.summary,
     skills: t.skills.join(" \u00b7 "),
     skillList: t.skills,
+    skillGroups: skillGroups(profile, t.skills),
     experience: exp,
     projects,
     education,
@@ -69,11 +71,24 @@ export function coverView(profile: Profile, entry: { job: { company: string; tit
   };
 }
 
-const contactText = (profile: Profile) => {
-  const bits = [profile.email, `${profile.phone.countryCode} ${profile.phone.national}`, `${profile.address.city}, ${profile.address.regionCode || profile.address.region}`];
+/** The chosen skills under the headings the profile keeps them in, in the order they were chosen. */
+export function skillGroups(profile: Profile, skills: string[]): { label: string; items: string }[] {
+  const holds = (list: string[], s: string) => list.some((x) => x.toLowerCase() === s.toLowerCase());
+  const { languages, frameworks, tools } = profile.skills;
+  const home = (s: string) => (holds(languages, s) ? "Languages" : holds(frameworks, s) ? "Frameworks" : holds(tools, s) ? "Developer Tools" : "Also");
+  return ["Languages", "Frameworks", "Developer Tools", "Also"]
+    .map((label) => ({ label, items: skills.filter((s) => home(s) === label).join(", ") }))
+    .filter((g) => g.items);
+}
+
+/** A North American number the way it is written there, any other with its country code. */
+const phoneText = (p: Profile["phone"]) => (p.countryCode === "+1" && /^\d{10}$/.test(p.national) ? p.national.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3") : `${p.countryCode} ${p.national}`);
+const contactText = (profile: Profile) => contactBits(profile).join(" \u00b7 ");
+const contactBits = (profile: Profile): string[] => {
+  const bits = [profile.email, phoneText(profile.phone), `${profile.address.city}, ${profile.address.regionCode || profile.address.region}`];
   const links = Object.entries(profile.links ?? {}).filter(([, v]) => typeof v === "string" && v) as [string, string][];
   for (const [, url] of links) bits.push(url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
-  return bits.join(" \u00b7 ");
+  return bits.filter((b) => b.trim());
 };
 
 /** The resume through the template in use. */
@@ -91,18 +106,29 @@ export function coverHtml(profile: Profile, entry: QueueEntry, t: Tailored): str
 /** How many pages a PDF holds, from its page objects. Enough to tell one page from two. */
 export const pdfPages = (pdf: Buffer) => Math.max(1, (pdf.toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length);
 
-/**
- * Prints an HTML document to a PDF file and returns its page count. A headless Chrome of its own
- * does the printing: the runner's window cannot print, and nothing else needs installing. The
- * HTML is written next to the PDF while Chrome reads it, then removed.
- */
+/** Prints an HTML document to a PDF file and returns its page count. */
 export async function printPdf(html: string, outFile: string): Promise<number> {
-  const htmlFile = outFile.replace(/\.pdf$/, "") + ".html";
+  await chromeWrites(html, outFile, "print-profile", ["--no-pdf-header-footer", `--print-to-pdf=${outFile}`]);
+  return pdfPages(readFileSync(outFile));
+}
+
+/** A picture of a page's first sheet, at letter size, for showing it where a PDF cannot be shown. */
+export async function printPicture(html: string, outFile: string): Promise<void> {
+  await chromeWrites(html, outFile, "print-picture", ["--hide-scrollbars", "--force-device-scale-factor=1.5", "--window-size=816,1056", `--screenshot=${outFile}`]);
+}
+
+/**
+ * Has Chrome write one file from an HTML document. A headless Chrome of its own
+ * does the printing: the runner's window cannot print, and nothing else needs installing. The
+ * HTML is written next to the file while Chrome reads it, then removed.
+ */
+async function chromeWrites(html: string, outFile: string, profileDir: string, how: string[]): Promise<void> {
+  const htmlFile = `${outFile.replace(/\.(pdf|png)$/, "")}.${profileDir}.html`;
   writeFileSync(htmlFile, html);
   if (existsSync(outFile)) unlinkSync(outFile);
-  // Chrome writes the PDF and may then linger, so the file is watched and Chrome is stopped once it is whole.
+  // Chrome writes the file and may then linger, so the file is watched and Chrome is stopped once it is whole.
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(BROWSER.chromePath, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--no-pdf-header-footer", `--print-to-pdf=${outFile}`, `--user-data-dir=${path.join(PATHS.runs, "print-profile")}`, pathToFileURL(htmlFile).href], { stdio: ["ignore", "ignore", "pipe"], env: childEnv() });
+    const child = spawn(BROWSER.chromePath, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", ...how, `--user-data-dir=${path.join(PATHS.runs, profileDir)}`, pathToFileURL(htmlFile).href], { stdio: ["ignore", "ignore", "pipe"], env: childEnv() });
     let err = "";
     let done = false;
     const finish = (fail?: Error) => {
@@ -130,5 +156,4 @@ export async function printPdf(html: string, outFile: string): Promise<number> {
     });
   });
   unlinkSync(htmlFile);
-  return pdfPages(readFileSync(outFile));
 }

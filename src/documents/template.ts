@@ -2,7 +2,7 @@
  * A small template language for the resume and the cover letter, so a person can bring their
  * own HTML: {{name}} prints a value escaped, {{{html}}} prints it as it is, {{#list}}...{{/list}}
  * repeats a block for each item (or once for a true value), {{^list}}...{{/list}} prints when the
- * list is empty, and {{.}} is the item itself. Nothing else, on purpose.
+ * list is empty, {{list.length}} is how many it holds, and {{.}} is the item itself. Nothing else, on purpose.
  */
 import { escapeHtml } from "./render.js";
 
@@ -10,6 +10,11 @@ export type View = Record<string, unknown>;
 
 const lookup = (stack: unknown[], key: string): unknown => {
   if (key === ".") return stack[stack.length - 1];
+  // "projects.length": how many there are, so a heading prints only over something.
+  if (key.endsWith(".length")) {
+    const list = lookup(stack, key.slice(0, -".length".length));
+    return Array.isArray(list) ? list.length : 0;
+  }
   for (let i = stack.length - 1; i >= 0; i--) {
     const ctx = stack[i];
     if (ctx && typeof ctx === "object" && key in (ctx as Record<string, unknown>)) return (ctx as Record<string, unknown>)[key];
@@ -59,7 +64,7 @@ export function renderTemplate(template: string, view: View): string {
 }
 
 /** The names a template may use, so a custom one can be checked before it is trusted with a real job. */
-export const RESUME_VIEW_KEYS = ["name", "headline", "contact", "summary", "skills", "skillList", "experience", "projects", "education"] as const;
+export const RESUME_VIEW_KEYS = ["name", "headline", "contact", "contactList", "summary", "skills", "skillList", "skillGroups", "experience", "projects", "education"] as const;
 export const COVER_VIEW_KEYS = ["name", "contact", "date", "company", "role", "greeting", "paragraphs", "closing"] as const;
 
 /** The placeholders a template refers to. */

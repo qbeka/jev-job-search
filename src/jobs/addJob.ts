@@ -31,14 +31,14 @@ export async function fetchPosting(url: string): Promise<Job | null> {
 }
 
 /** Reads, rates and queues one posting. Returns its queue entry, or throws with the reason it could not be read. */
-export async function addJob(jev: JevClient, profile: Profile, url: string): Promise<QueueEntry> {
+export async function addJob(jev: JevClient, profile: Profile, url: string, opts: { signsInByHand?: boolean } = {}): Promise<QueueEntry> {
   // A board that no longer lists the job says so on the job's page, so that is read before it is given up.
   const job = (await fetchPosting(url).catch(() => null)) ?? (await readPostingPage(jev, url).catch((err: unknown) => {
     throw new Error(`could not read a posting at ${url}. ${err instanceof Error ? err.message : String(err)}`);
   }));
-  // A board that wants an account is taken only where the person has one or allowed one.
+  // A board that wants an account is taken only where the person has one, allowed one, or signs in themselves.
   const account = capabilityFor(job.url);
-  if (account?.verdict === "no") throw new Error(`${job.company} is on Workday, where every employer wants an account, and you have not allowed one. To allow it: npx jev accounts add workday --email you@example.com --create --terms --verify-email`);
+  if (account?.verdict === "no" && !opts.signsInByHand) throw new Error(`${job.company} is on Workday, where every employer wants an account, and you have not allowed one. To allow it: npx jev accounts add workday --email you@example.com --create --terms --verify-email`);
   const before = loadQueue().entries.find((e) => e.job.id === job.id);
   if (before && MAYBE_SENT.includes(before.status)) return before;
   const fit = await rateJob(jev, job, profile);

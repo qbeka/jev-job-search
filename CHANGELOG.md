@@ -12,6 +12,15 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- Jake's resume, the one-page layout most software applicants use, ships as
+  a second template: `templates --use jake`.
+- `make-resume` makes a one-page resume from your profile, for no job in
+  particular. Say how you want it with `--notes`, or once and for all in
+  `data/resume.local.md`, which tailored resumes follow too. Every claim is
+  still checked against the profile.
+- `add --by-hand` takes a job on a board that wants an account you have not
+  set up here. You sign in yourself, and `carry-on` fills the form from its
+  first page.
 - `add <links...>` puts jobs you found yourself at the top of the queue.
   It and `apply <link>` now read a posting on any public careers site, not
   only Greenhouse, Lever, Ashby and Workday. A LinkedIn or Indeed link is
@@ -21,6 +30,7 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- The stock resume template now prints its "Projects" heading.
 - A dropdown whose rows shift as they are pressed can take the click on the
   row beside the wanted one. The pick is checked against the list's other
   options and made again on the wanted row itself.

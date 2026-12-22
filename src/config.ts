@@ -467,6 +467,12 @@ export const DOCUMENTS = {
   paper: { width: 8.5, height: 11 },
   /** How long one headless Chrome print may take. */
   printTimeoutMs: 30_000,
+  /** How the person wants their resume written, in their own words. Read when it exists; it steers style and order, never facts. */
+  notes: path.join(ROOT, "data", "resume.local.md"),
+  /** The longest those words may run, in characters. */
+  maxNotes: 1500,
+  /** A resume made from the profile alone, with a picture of its first page. */
+  made: path.join(ROOT, "documents", "made"),
   /** The stock templates shipped with the tool, and where a person's own go. */
   templatesShipped: path.join(ROOT, "src", "documents", "templates"),
   templatesLocal: path.join(ROOT, "documents", "templates"),

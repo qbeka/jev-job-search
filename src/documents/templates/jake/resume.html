@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{name}} resume</title>
+<!-- The layout of Jake Gutierrez's LaTeX resume (MIT, github.com/jakegut/resume), redrawn as a page. -->
+<style>
+  @page { size: letter; margin: 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Latin Modern Roman", "LM Roman 10", "CMU Serif", "Times New Roman", Times, serif; font-size: 10.5pt; line-height: 1.2; color: #000; margin: 0; font-variant-ligatures: none; }
+  h1 { font-size: 24pt; line-height: 1.05; font-weight: 700; font-variant-caps: small-caps; text-align: center; margin: 0 0 3pt; }
+  .contact { text-align: center; font-size: 9.5pt; margin: 0 0 7pt; }
+  .contact span { white-space: nowrap; }
+  .contact span + span::before { content: "|"; margin: 0 5pt; }
+  h2 { font-size: 12pt; font-weight: 400; font-variant-caps: small-caps; border-bottom: 0.6pt solid #000; padding-bottom: 1pt; margin: 9pt 0 4pt; break-after: avoid; }
+  section { padding: 0 0 0 0.15in; }
+  .item { margin: 0 0 5pt; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
+  .row > :last-child { white-space: nowrap; text-align: right; }
+  .sub { font-style: italic; font-size: 9.7pt; }
+  .right { font-size: 9.7pt; }
+  ul { margin: 2pt 0 0; padding: 0 0 0 0.2in; } li { margin: 0 0 1.5pt; padding: 0 0 0 1pt; font-size: 9.9pt; } li::marker { font-size: 7.5pt; }
+  .skills { margin: 0; font-size: 9.9pt; } .skills div { margin: 0 0 1.5pt; }
+  @media screen { body { width: 8.5in; min-height: 11in; padding: 0.5in; background: #fff; } }
+</style></head>
+<body>
+<h1>{{name}}</h1>
+<div class="contact">{{#contactList}}<span>{{.}}</span>{{/contactList}}</div>
+{{#education.length}}<h2>Education</h2>{{/education.length}}
+<section>
+{{#education}}
+<div class="item"><div class="row"><strong>{{school}}</strong><span class="right">{{when}}</span></div>
+<div class="sub">{{degreeLine}}</div></div>
+{{/education}}
+</section>
+{{#experience.length}}<h2>Experience</h2>{{/experience.length}}
+<section>
+{{#experience}}
+<div class="item"><div class="row"><strong>{{title}}</strong><span class="right">{{when}}</span></div>
+<div class="row sub"><span>{{company}}</span><span>{{location}}</span></div>
+<ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul></div>
+{{/experience}}
+</section>
+{{#projects.length}}<h2>Projects</h2>{{/projects.length}}
+<section>
+{{#projects}}
+<div class="item"><div class="row"><span><strong>{{name}}</strong>{{#role}} | <em>{{role}}</em>{{/role}}{{#link}} | <span class="right">{{link}}</span>{{/link}}</span><span class="right">{{when}}</span></div>
+<ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul></div>
+{{/projects}}
+</section>
+{{#skillGroups.length}}<h2>Technical Skills</h2>{{/skillGroups.length}}
+<section class="skills">
+{{#skillGroups}}<div><strong>{{label}}</strong>: {{items}}</div>{{/skillGroups}}
+</section>
+</body></html>

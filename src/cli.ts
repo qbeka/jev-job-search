@@ -45,7 +45,7 @@ import { loadQueue, mutateQueue, sortEntries, updateEntry, QueueStatus, type Que
 import { formatCost, loadCost } from "./log/cost.js";
 import { appliedRecords, loadRows, manualRecords, saveRows, toRecord, upsertEntry } from "./log/csv.js";
 import { loadProfile } from "./profile/schema.js";
-import { setDocumentPolicy, tailorJob } from "./documents/tailor.js";
+import { makeResume, restyle, setDocumentPolicy, tailorJob } from "./documents/tailor.js";
 import { activeTemplate, addTemplate, listTemplates, useTemplate } from "./documents/templates.js";
 import { addJob, looksLikeUrl } from "./jobs/addJob.js";
 import { findLink, outreachFor } from "./outreach/outreach.js";
@@ -154,8 +154,9 @@ const documentsFromOptions = (o: { tailor?: boolean; cover?: boolean; plain?: bo
 program
   .command("add <links...>")
   .description("Put jobs you found yourself at the top of the queue, by their links. Nothing is filled or sent")
+  .option("--by-hand", "take a job on a board that wants an account you have not set up here: you sign in yourself, then hand the form over with carry-on")
   .option("--json")
-  .action(async (links: string[], o: { json?: boolean }) => {
+  .action(async (links: string[], o: { json?: boolean; byHand?: boolean }) => {
     const out: ({ link: string } & (ReturnType<typeof brief> | { error: string }))[] = [];
     await inRun("add", async () => {
       const jev = new JevClient();
@@ -163,7 +164,7 @@ program
       const few = limiter(RUN.addConcurrency);
       await Promise.all(links.map((link, i) => few(async () => {
         try {
-          const e = await addJob(jev, profile, link);
+          const e = await addJob(jev, profile, link, { signsInByHand: !!o.byHand });
           out[i] = { link, ...brief(e) };
           if (!o.json) console.log(`${e.job.id}  ${e.job.company} | ${e.job.title}  (fit ${e.fit?.score.toFixed(2) ?? "?"})`);
         } catch (err) {
@@ -196,6 +197,7 @@ program
       if (given.length && !ids.length) return;
       const entries = takeJobs(ids, { count: o.count, dry: !!o.dry, resubmit: !!o.resubmit });
       if (given.length && !entries.length) return;
+      if (o.dry && o.tailor) await restyle(loadProfile(), entries);
       const { reports, sent } = await pipeline(entries, { submit: !!o.submit, dry: !!o.dry, fresh: !!o.fresh, quiet: !!o.json, waitAtSignIn: given.length > 0 });
       if (o.json) console.log(JSON.stringify(reports, null, 2));
       if (!o.dry) {
@@ -383,6 +385,19 @@ program
     const address = await startReportServer(o.port);
     console.log(`Dashboard at ${address}  (Ctrl-C to stop)`);
     if (o.open) openExternal(address);
+  });
+
+program
+  .command("make-resume")
+  .description("Make a one-page resume from your profile, for no job in particular, in the template in use. With --notes, or with data/resume.local.md, it is written the way you ask, and every claim is still checked against the profile")
+  .option("--notes <text>", "how you want it: what to lead with, what to leave short")
+  .option("--open", "open the PDF when it is made")
+  .option("--json")
+  .action(async (o: { notes?: string; open?: boolean; json?: boolean }) => {
+    const r = await makeResume(loadProfile(), o.notes);
+    if (o.json) return console.log(JSON.stringify(r, null, 2));
+    console.log(`Made ${r.resume} (${r.pages} page${r.pages === 1 ? "" : "s"}). To apply with it, copy it to documents/resume.pdf.`);
+    if (o.open) openExternal(r.resume);
   });
 
 program
