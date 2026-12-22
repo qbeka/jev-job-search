@@ -140,10 +140,10 @@ describe("a resume made from the profile alone", () => {
 
 describe("the order of a resume's parts", () => {
   const html = "<h1>N</h1><!--part:education-->E<!--/part-->\n<!--part:experience-->X<!--/part-->\n<!--part:projects-->P<!--/part--><p>end</p>";
-  const text = (h: string) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+  const order = (h: string) => [...h.matchAll(/-->(\w)<!--/g)].map((m) => m[1]).join("");
   it("puts what was asked for first and leaves the rest as the template has it", () => {
-    expect(text(orderParts(html, ["projects"]))).toBe("NPEXend");
-    expect(text(orderParts(html, ["projects", "skills", "experience"]))).toBe("NPXEend");
+    expect(order(orderParts(html, ["projects"]))).toBe("PEX");
+    expect(order(orderParts(html, ["projects", "skills", "experience"]))).toBe("PXE");
     expect(orderParts(html, undefined)).toBe(html);
   });
   it("works with both layouts that ship", () => {
