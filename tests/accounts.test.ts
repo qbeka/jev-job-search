@@ -69,6 +69,12 @@ describe("the Workday adapter", () => {
     expect(workday.tenantOf("https://boards.greenhouse.io/acme/jobs/1")).toBeNull();
   });
 
+  it("knows the security check in front of the site as a check for the person, and never mistakes a form for it", () => {
+    const wall: AuthSnapshot = { ...live.signIn, present: {}, errors: [], header: "", text: "Security Check Support ID: a6e1fa1dad2d8bf8 – Client IP: 192.0.2.1" };
+    expect(workday.view(wall)).toBe("challenge");
+    expect(workday.view({ ...live.signIn, text: `${live.signIn.text} Security Check` })).toBe("sign_in");
+  });
+
   it("builds the address that opens the application", () => {
     expect(workday.applicationUrl("https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Toronto/Intern_R1?source=x")).toBe("https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Toronto/Intern_R1/apply/applyManually");
     expect(workday.applicationUrl("https://acme.wd5.myworkdayjobs.com/Careers/job/Toronto/Intern_R1/apply")).toBe("https://acme.wd5.myworkdayjobs.com/Careers/job/Toronto/Intern_R1/apply/applyManually");

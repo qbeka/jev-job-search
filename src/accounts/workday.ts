@@ -21,6 +21,8 @@ const WRONG = /\b(invalid|incorrect|wrong)\b[^.]{0,40}\b(user ?name|e-?mail|addr
 const EXISTS = /already (exists|registered|in use|been used|have an account)|account (already )?exists|existing account/i;
 const PASSWORD_RULE = /password (must|should|does not|doesn['’]t|requirements?|is too)|must (contain|include|be at least)/i;
 const ROBOT = /not a robot|verify (that )?you('re| are) (a )?human|complete the captcha|security check/i;
+// The page put up in front of the whole site when it has had many visits: a heading, a support number and no control of Workday's own.
+const WALL = /^\s*(security check|just a moment|attention required)\b|\bsupport id:\s*[0-9a-f]{8,}/i;
 const ELSEWHERE = /passkey|security key|single sign-on|\bsso\b|text message|phone number to verify|authenticator/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 
@@ -80,6 +82,7 @@ export const workday: Adapter = {
   view(s: AuthSnapshot) {
     const p = s.present;
     if (p.robot || ROBOT.test(s.errors.join(" "))) return "challenge";
+    if (WALL.test(s.text) && !p.password && !p.application && !p.headerSignIn) return "challenge";
     // The board says the address must be proven first, on whatever form it says it. A message that
     // also speaks of the password is a refused sign-in, not this.
     if (VERIFY.test(s.errors.join(" ")) && !ABOUT_PASSWORD.test(s.errors.join(" "))) return "verify_email";
