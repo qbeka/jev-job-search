@@ -5,7 +5,7 @@
  * where Chrome is not installed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createServer as netServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,6 +18,7 @@ import type { FillReport } from "../src/browser/report.js";
 import type { JevClient } from "../src/jev/client.js";
 import type { Job } from "../src/jobs/normalize.js";
 import type { Profile } from "../src/profile/schema.js";
+import { dropProfile } from "./dropProfile.js";
 
 const held = vi.hoisted(() => ({ page: null as unknown, report: null as unknown, plan: null as unknown, asked: [] as string[] }));
 vi.mock("../src/browser/session.js", async (load) => ({ ...(await load<typeof import("../src/browser/session.js")>()), pageFor: async () => held.page }));
@@ -119,7 +120,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     chrome?.kill();
     await new Promise<void>((r) => server.close(() => r()));
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    dropProfile(profile);
   });
 
   it("reads an agreement box that opens only once its text was scrolled to the end, and ticks nothing", async () => {
