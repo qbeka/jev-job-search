@@ -753,8 +753,11 @@ export const RUN = {
   resumeWaitMs: 5 * 60_000,
   /** Links given to `add` that are read and rated at the same time, each in a tab of its own. */
   addConcurrency: 3,
-  /** How long `apply` on a job the person named waits at a sign-in for them to sign in, before it leaves the page open and moves on. */
-  signInWaitMs: 5 * 60_000,
+  /**
+   * How long `apply` on a job the person named waits at a sign-in for them to sign in, before it leaves the page open and
+   * moves on (JEV_SIGN_IN_WAIT_SECONDS; 0 on a machine nobody sits at, where the wait would only hold up the next form).
+   */
+  signInWaitMs: envCount("JEV_SIGN_IN_WAIT_SECONDS", 5 * 60, 0, 30 * 60) * 1000,
   /** A form kept open for the person is given up after this long: its session has usually expired by then. */
   waitingExpiryHours: 12,
   /** How long an abandoned fill is given to stop before its form is tried again. */

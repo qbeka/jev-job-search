@@ -191,6 +191,8 @@ async function fillOnce(jev: JevClient, profile: Profile, e: QueueEntry, dry = f
  */
 export async function waitedAtSignIn(e: QueueEntry, r: FillReport, o: { waitMs?: number; seen?: (id: string, url: string) => Promise<boolean> } = {}): Promise<boolean> {
   if (r.state !== "blocked" || r.auth?.status !== "awaiting_user_action" || r.auth.waitingFor !== "login") return false;
+  const waitMs = o.waitMs ?? RUN.signInWaitMs;
+  if (waitMs <= 0) return false;
   const url = applyUrlFor(asJob(e));
   const seen =
     o.seen ??
@@ -204,7 +206,6 @@ export async function waitedAtSignIn(e: QueueEntry, r: FillReport, o: { waitMs?:
       }
     });
   if (!o.seen && !(await hasOpenTab(e.job.id))) return false;
-  const waitMs = o.waitMs ?? RUN.signInWaitMs;
   if (!o.seen) notify("jev-job-search needs you", `${e.job.company}: sign in, and the form is filled for you`);
   console.log(`${e.job.company} asks you to sign in. Its page is in front in the tool's Chrome window: sign in there yourself, and the run carries on. Waiting up to ${Math.round(waitMs / 60_000)} minutes.`);
   const deadline = Date.now() + waitMs;
