@@ -35,7 +35,8 @@ changed for a person using the tool and what changed for a contributor.
 
 ### Fixed
 
-- A cookie banner that covers the whole form is declined before filling starts. Before, it was only declined at Submit, so dropdowns under it could not be opened.
+- Questions about the right to work in countries outside North America are answered from the profile instead of being held. "Do you need us to sponsor you?" is no longer read as a question about the United States.
+- A cookie banner is declined before filling starts, also in a tab that is in the background. Before, it was only declined at Submit, so dropdowns under it could not be opened.
  The stock resume template now prints its "Projects" heading.
 - A dropdown whose rows shift as they are pressed can take the click on the
   row beside the wanted one. The pick is checked against the list's other

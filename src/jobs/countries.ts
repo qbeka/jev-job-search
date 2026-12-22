@@ -167,3 +167,30 @@ export function workRightsReason(
   const where = countries.length === 1 ? countries[0] : `${countries.slice(0, -1).join(", ")} or ${countries[countries.length - 1]}`;
   return `needs the right to work in ${where}`;
 }
+
+/** Names too short or too common to trust inside a sentence unless written as an abbreviation ("us", "can", "ind"). */
+const ABBREVIATED: [RegExp, string][] = [
+  [/\bU\.?K\b/, "United Kingdom"],
+  [/\bU\.?S\.?A?\b/, "United States"],
+];
+
+/** The countries a sentence names outright: "the right to work in the UK" is the United Kingdom. "Will you need us to sponsor you?" names none. */
+export function countriesNamed(text: string): string[] {
+  const found = new Set(ABBREVIATED.filter(([re]) => re.test(text)).map(([, name]) => name));
+  const words = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, " ")} `;
+  for (const [name, c] of Object.entries(COUNTRIES)) if (c.names.some((n) => n.length > 3 && /^[\p{L} ]+$/u.test(n) && words.includes(` ${n} `))) found.add(name);
+  return [...found];
+}
+
+const FREE_MOVEMENT = new Set("Austria,Belgium,Bulgaria,Croatia,Cyprus,Czech Republic,Czechia,Denmark,Estonia,Finland,France,Germany,Greece,Hungary,Iceland,Ireland,Italy,Latvia,Liechtenstein,Lithuania,Luxembourg,Malta,Netherlands,Norway,Poland,Portugal,Romania,Slovakia,Slovenia,Spain,Sweden,Switzerland".split(","));
+
+/**
+ * True when "not on their list" does not settle it. A citizen of one European country may usually work in the others,
+ * the Irish and the British in each other's, and an entry such as "European Union" is not a country the list can check.
+ */
+export function mayWorkUnlisted(country: string, listed: string[]): boolean {
+  const mine = listed.map(normalizeCountry);
+  if (mine.some((c) => !COUNTRIES[c])) return true;
+  if (FREE_MOVEMENT.has(country) && mine.some((c) => FREE_MOVEMENT.has(c))) return true;
+  return (country === "Ireland" && mine.includes("United Kingdom")) || (country === "United Kingdom" && mine.includes("Ireland"));
+}

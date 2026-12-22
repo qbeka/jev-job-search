@@ -433,6 +433,22 @@
       el.click();
       return true;
     },
+    /**
+     * Presses the button that declines a cookie banner. It has to sit in a box that talks about cookies, outside any
+     * form, so a form's own "Decline" is never pressed. Pressed from script: a tab in the background gets no mouse.
+     */
+    declineCookies(pattern) {
+      const re = new RegExp(pattern, "i");
+      for (const b of document.querySelectorAll("button, [role=button], a:not([href]), a[href^='#']")) {
+        if (!visible(b) || !re.test(text(b)) || b.closest("form")) continue;
+        for (let box = b.parentElement; box && box !== document.body && !box.querySelector("form"); box = box.parentElement) {
+          if (!/cookie/i.test(text(box).replace(text(b), ""))) continue;
+          b.click();
+          return true;
+        }
+      }
+      return false;
+    },
     clickByText(pattern) {
       const re = new RegExp(pattern, "i");
       const b = [...document.querySelectorAll("a, button, [role=button]")].find((x) => visible(x) && re.test(text(x)));

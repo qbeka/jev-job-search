@@ -50,7 +50,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a cookie banner over a form", 
     // A cold Chrome on a shared Windows machine draws the page late.
     for (let i = 0; i < 100 && !(await page.evaluate<boolean>("document.readyState === 'complete' && !!document.querySelector('#team')").catch(() => false)); i++) await sleep(100);
     await install(page);
-    const answered = await clearBanner(page, ["#team"]);
+    const answered = await clearBanner(page);
     const title = await page.evaluate<string>("document.title");
     page.close();
     return { answered, title };
@@ -61,9 +61,10 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a cookie banner over a form", 
     expect(await on(form + sheet("We use cookies.", ["Accept all", "Only necessary cookies"]))).toEqual({ answered: true, title: "Only necessary cookies" });
   });
 
-  it("leaves the page alone when there is no way to decline, no cookie banner, or nothing in the way", { timeout: 30_000 }, async () => {
+  it("leaves the page alone when there is no way to decline, or the button is not the banner's", { timeout: 30_000 }, async () => {
     expect((await on(form + sheet("We use cookies.", ["Accept all"]))).answered).toBe(false);
     expect((await on(form + sheet("Arbitration agreement", ["Agree", "Decline"]))).answered).toBe(false);
     expect((await on(`${form}<p>We use cookies.</p><button>Decline</button>`)).answered).toBe(false);
+    expect((await on(`<div><p>We use cookies.</p><form>${form}<button type="button">Decline</button></form></div>`)).answered).toBe(false);
   });
 });

@@ -8,6 +8,7 @@
  * Checkboxes: a noul, "should this be checked".
  * File inputs: resume upload, no model needed.
  */
+import { countriesNamed, mayWorkUnlisted, normalizeCountry, postingCountries } from "../jobs/countries.js";
 import { FORM, CACHE, PATHS } from "../config.js";
 import { hashOf, KeyedCache } from "../util/cache.js";
 import { isoOf, shapedForBox, toYmd } from "../util/dates.js";
@@ -161,13 +162,18 @@ export function residenceOf(profile: Profile): string | null {
  */
 export function countryOf(label: string, job: Job, profile: Profile): string | null {
   if (/\bcanad/i.test(label)) return "Canada";
-  if (/united states|\bu\.?s\.?a?\.?\b|\bamerica\b/i.test(label)) return "United States";
+  const named = countriesNamed(label);
+  if (named.includes("United States")) return "United States";
+  if (named.length) return named.length === 1 ? named[0]! : null;
   if (RESIDENCE_Q.test(label)) return residenceOf(profile);
   const tier = locationTier(job.locations);
   if (tier === "vancouver" || tier === "canada") return "Canada";
   if (tier === "us") return "United States";
   // A posting that lists a city and "Remote" is read as remote; the city still says which country.
-  return countryOfLocations(job.locations);
+  const known = countryOfLocations(job.locations);
+  if (known) return known;
+  const { countries } = postingCountries(job.locations);
+  return countries.length === 1 ? countries[0]! : null;
 }
 
 /** Yes or No, when an option plainly says one of them. */
@@ -178,6 +184,8 @@ export function truthFor(category: Category, label: string, profile: Profile, jo
   const country = countryOf(label, job, profile);
   if (!country) return null;
   const auth = authForCountry(profile, country);
+  const { authorizedCountries, authorizedWithSponsorshipLater } = profile.workAuthorization;
+  if (auth.authorized === "No" && mayWorkUnlisted(country, [...authorizedCountries, ...(authorizedWithSponsorshipLater ?? [])])) return null;
   return category === "authorization" ? auth.authorized : category === "sponsorship" ? auth.requires_sponsorship : null;
 }
 
@@ -245,7 +253,7 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
  * means they will need it now or later, so a country in `authorizedWithSponsorshipLater` is Yes to both.
  */
 export function authForCountry(profile: Profile, country: string): { authorized: "Yes" | "No"; requires_sponsorship: "Yes" | "No" } {
-  const names = (list: string[]) => list.some((c) => country.toLowerCase().includes(c.toLowerCase()));
+  const names = (list: string[]) => list.some((c) => country.toLowerCase().includes(c.toLowerCase()) || normalizeCountry(c) === normalizeCountry(country));
   const later = names(sponsorshipLater(profile));
   const free = !later && names(profile.workAuthorization.authorizedCountries);
   return { authorized: free || later ? "Yes" : "No", requires_sponsorship: free ? "No" : "Yes" };
@@ -690,10 +698,7 @@ export function valueForJob(profile: Profile, job: Job, key: FieldKey, label = "
   if (key === "authorized_to_work" || key === "requires_sponsorship") {
     // The country is the one the question names, else the person's own for a question about where they live,
     // else the posting's. When none of these says, the answer is the person's.
-    const country = countryOf(label, job, profile);
-    if (!country) return null;
-    const auth = authForCountry(profile, country);
-    return key === "authorized_to_work" ? auth.authorized : auth.requires_sponsorship;
+    return truthFor(key === "authorized_to_work" ? "authorization" : "sponsorship", label, profile, job);
   }
   return valueFor(profile, key);
 }
