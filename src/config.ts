@@ -582,6 +582,8 @@ export const GMAIL = {
   apiUrl: "https://gmail.googleapis.com/gmail/v1/users/me",
   clientSecretItem: "gmail-client-secret",
   refreshTokenItem: "gmail-refresh-token",
+  /** A read token lent for one run by a host that holds the connection itself. */
+  accessTokenEnv: "JEV_GMAIL_ACCESS_TOKEN",
   /** How long `gmail connect` waits for the person to finish Google's consent page. */
   consentWaitMs: 5 * 60_000,
   /** The waits between looks for a verification email. The total is how long a board gets to send it. */

@@ -34,6 +34,8 @@ export function setRule(provider: "workday", c: Consent, files: Files = {}): voi
       agreements: c.terms ? ["account_terms"] : [],
       maxNewAccountsPerDay: c.maxNew ?? ACCOUNTS.maxNewAccountsPerDay,
       secret: secretRef(),
+      newPassword: "own",
+      inRehearsal: false,
     };
   }, files.accounts);
 }

@@ -274,3 +274,21 @@ describe("Gmail", () => {
     expect(gmailClient(new MemoryStore(), { file: path.join(dir, "none.json") })).toBeNull();
   });
 });
+
+describe("a read token lent for one run", () => {
+  it("is used as it is, with no file, no stored secret and no call for another", async () => {
+    process.env.JEV_GMAIL_ACCESS_TOKEN = "lent-token";
+    try {
+      const calls: { url: string; auth: string }[] = [];
+      const fetcher = (async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), auth: (init?.headers as Record<string, string>).authorization ?? "" });
+        return new Response(JSON.stringify({ messages: [{ id: "m1" }] }));
+      }) as typeof fetch;
+      const client = gmailClient(new MemoryStore(), { file: "/nowhere/gmail.json", fetcher });
+      expect(await client?.search("newer_than:1d", 3)).toEqual(["m1"]);
+      expect(calls.map((c) => c.auth)).toEqual(["Bearer lent-token"]);
+    } finally {
+      delete process.env.JEV_GMAIL_ACCESS_TOKEN;
+    }
+  });
+});

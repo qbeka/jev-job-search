@@ -6,7 +6,7 @@ import { ensureSignedIn, type AuthContext } from "../src/accounts/auth.js";
 import { askPassword } from "../src/accounts/ask.js";
 import { accountGate, adapterFor, capabilityFor } from "../src/accounts/capability.js";
 import { accountsNamed, addEmployer, clearPauses, describeAccounts, describeConsent, forgetAccounts, leaveAlone, setEnabled, setRule, useBrowserPassword } from "../src/accounts/commands.js";
-import { AccountsFile, dayOf, loadAccounts, loadState, mutateState, stateOf } from "../src/accounts/config.js";
+import { AccountsFile, dayOf, loadAccounts, loadState, mutateAccounts, mutateState, stateOf } from "../src/accounts/config.js";
 import type { AuthSnapshot, VerificationFound, VerificationRequest, Verifier } from "../src/accounts/provider.js";
 import { EnvStore, envNameOf, generatePassword, itemFor, KeychainStore, MemoryStore, passwordProblems } from "../src/accounts/secrets.js";
 import { workday } from "../src/accounts/workday.js";
@@ -381,6 +381,30 @@ describe("signing in", () => {
     after.browserHolds = { email: EMAIL, password: PASSWORD };
     expect((await ensureSignedIn(after, ctx())).ok).toBe(false);
     expect(after.signInClicks).toBe(0);
+  });
+
+  it("makes the account in a rehearsal, with the password the person chose, where they allowed both", async () => {
+    allowAll();
+    mutateAccounts((f) => { Object.assign(f.providers.workday!, { inRehearsal: true, newPassword: "stored" }); }, files.accounts);
+    const srv = server();
+    const page = new FakeWorkday(srv);
+    const r = await ensureSignedIn(page, { ...ctx(), rehearsal: true });
+    expect(r.ok && r.created).toBe(true);
+    // The person's own password, in the employer's boxes only, and none made or kept for them.
+    expect(srv.account?.password).toBe(PASSWORD);
+    expect(store.values.has(OWN)).toBe(false);
+    expect(passwordStayedHome(page)).toBe(true);
+    expect(loadAccounts(files.accounts).accounts[0]?.secret).toEqual({ keychain: ACCOUNTS.passwordItem });
+  });
+
+  it("makes no account when the person's chosen password is not there", async () => {
+    allowAll();
+    mutateAccounts((f) => { Object.assign(f.providers.workday!, { newPassword: "stored" }); }, files.accounts);
+    store.values.clear();
+    const srv = server();
+    const r = await ensureSignedIn(new FakeWorkday(srv), ctx());
+    expect(r.ok).toBe(false);
+    expect(srv.account).toBeNull();
   });
 
   it("makes no account and asks for no email in a rehearsal, and still signs in to an account the person has", async () => {

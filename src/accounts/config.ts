@@ -57,6 +57,10 @@ const ProviderRule = z.object({
   agreements: z.array(z.string()).default([]),
   maxNewAccountsPerDay: z.number().int().min(0).default(ACCOUNTS.maxNewAccountsPerDay),
   secret: SecretRef.default({ keychain: ACCOUNTS.passwordItem }),
+  /** What a new account gets: a password of its own made by the tool, or the one the person chose for this board (`secret`), where nothing can keep a made one. */
+  newPassword: z.enum(["own", "stored"]).default("own"),
+  /** May a rehearsal make the account too. Off unless the person said so: a rehearsal otherwise leaves nothing behind. */
+  inRehearsal: z.boolean().default(false),
 });
 export type ProviderRule = z.infer<typeof ProviderRule>;
 
