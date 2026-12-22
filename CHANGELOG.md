@@ -21,6 +21,9 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- A choice is matched as whole words. On a list that drew "Female" before
+  "Male" (Rippling), "male" was found inside "Female", and the check
+  afterwards agreed. "Hispanic" no longer matches "Not Hispanic" either.
 - "Have you applied to us before?" was always answered No. It is now
   answered from your standing answers ("Which companies have you applied
   to before?"), and a form that requires it waits for you when they do not
