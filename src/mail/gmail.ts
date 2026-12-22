@@ -182,11 +182,15 @@ export function toMail(raw: unknown): Mail {
 
 /** A read-only Gmail client for the connected mailbox, or null when none is connected. */
 export function gmailClient(store: SecretStore, opts: { file?: string; fetcher?: Fetch } = {}): (MailClient & BriefClient) | null {
-  const gmail = loadGmail(opts.file ?? PATHS.gmail);
   const fetcher = opts.fetcher ?? fetch;
-  if (!gmail) return null;
+  // A host that keeps the connection itself hands over one short-lived read token and nothing longer-lived.
+  const lent = process.env[GMAIL.accessTokenEnv];
+  const gmail = lent ? null : loadGmail(opts.file ?? PATHS.gmail);
+  if (!gmail && !lent) return null;
   let access: { token: Secret; until: number } | null = null;
   const bearer = async (): Promise<string> => {
+    if (lent) return `Bearer ${lent}`;
+    if (!gmail) throw new Error("Gmail is not connected on this machine. Connect it: npx jev gmail connect");
     if (!access || Date.now() > access.until) {
       const refresh = store.get(GMAIL.refreshTokenItem);
       const secret = store.get(GMAIL.clientSecretItem);

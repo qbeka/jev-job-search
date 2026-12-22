@@ -288,7 +288,7 @@ export async function ensureSignedIn(page: AuthPage, ctx: AuthContext): Promise<
         }
         if (!mayRegister()) return stop("login_required", "login", `no account is set up for ${ctx.tenant.tenant}. To set one up: /accounts`);
         if (triedRegister) return stop("awaiting_user_action", "login", "the sign-up did not go through. Look at it in the tool's window");
-        if (ctx.rehearsal) return stop("queued", null, `a rehearsal makes no account. ${ctx.tenant.tenant} has none for you yet: to make it first, run /accounts setup ${ctx.tenant.tenant}`);
+        if (ctx.rehearsal && !rule?.inRehearsal) return stop("queued", null, `a rehearsal makes no account. ${ctx.tenant.tenant} has none for you yet: to make it first, run /accounts setup ${ctx.tenant.tenant}`);
         const today = dayOf(now());
         const limit = rule?.maxNewAccountsPerDay ?? ACCOUNTS.maxNewAccountsPerDay;
         if ((loadState(ctx.files?.state).created[today] ?? 0) >= limit) return stop("queued", null, `today's limit of ${limit} new accounts is reached. This job waits for another day`);
@@ -296,8 +296,11 @@ export async function ensureSignedIn(page: AuthPage, ctx: AuthContext): Promise<
         // Every new account gets a password of its own, made here and kept in the Keychain before anything is typed.
         // A run that died after its click left one behind: the account may have been made with it, so it is the one used.
         const kept = leftBehind ? ctx.secrets.get(own) : null;
-        const password = kept ?? generatePassword();
-        if (!kept) {
+        // Where the person chose the password themselves, that one is used, and nothing is made or kept.
+        const chosen = rule?.newPassword === "stored" ? secretOf(ctx.secrets, terms.secret) : null;
+        if (rule?.newPassword === "stored" && !chosen) return stop("awaiting_user_action", "login", `no password is stored for new accounts, so none was made at ${ctx.tenant.tenant}`);
+        const password = chosen ?? kept ?? generatePassword();
+        if (!chosen && !kept) {
           ctx.secrets.set(own, password);
           madePassword = true;
         }
@@ -313,7 +316,7 @@ export async function ensureSignedIn(page: AuthPage, ctx: AuthContext): Promise<
         // From this click on the account may exist. That is written down first, as not yet known, so a run that dies
         // here leaves a note and not a claim: the next run signs up again and the board says if the account is there.
         sign = { before: account, day: today, at: now() };
-        account = saveAccount({ mode: "create_if_missing", secret: { keychain: own } });
+        account = saveAccount({ mode: "create_if_missing", secret: chosen ? terms.secret : { keychain: own } });
         counted(today, 1);
         setState({ pendingSince: sign.at.toISOString() });
         created = true;
@@ -352,7 +355,7 @@ export async function ensureSignedIn(page: AuthPage, ctx: AuthContext): Promise<
         // The board asks for the address to be proven, so the account is there.
         made();
         if (verified) return stop("awaiting_email_verification", "email_link", "the verification email was used and the board still asks for it. Look at the tool's window");
-        if (ctx.rehearsal) return stop("queued", null, `${ctx.tenant.tenant} wants your address proven first, and a rehearsal asks for no email. To do it: /accounts setup ${ctx.tenant.tenant}`);
+        if (ctx.rehearsal && !rule?.inRehearsal) return stop("queued", null, `${ctx.tenant.tenant} wants your address proven first, and a rehearsal asks for no email. To do it: /accounts setup ${ctx.tenant.tenant}`);
         if (!terms.emailVerification) return stop("awaiting_email_verification", "email_link", "the board mailed you a link to prove the address is yours, and you have not let the tool read that mail. Click the link yourself, then: /resume");
         if (!ctx.verifier) return stop("awaiting_email_verification", "email_link", "the board mailed you a link to prove the address is yours, and no mailbox is connected. Click the link yourself, then: /resume");
         // A sign-up from this pass, or from a run that died minutes ago, is when the email was asked for.
