@@ -38,10 +38,14 @@ export type Tailored = z.infer<typeof Tailored>;
 
 export type Documents = { dir: string; resume: string; cover: string | null; coverText: string | null; json: string };
 
-/** What this run wants: a resume written per job, and a cover letter wherever a form has a box for one. Off unless asked. */
-let policy = { resume: false, cover: false };
+/**
+ * What this run wants: a resume written per job, and a cover letter wherever a form has a box for one, or with
+ * `coverIfRequired` only where the form will not go without it. Off unless asked.
+ */
+export type DocumentPolicy = { resume: boolean; cover: boolean; coverIfRequired?: boolean };
+let policy: DocumentPolicy = { resume: false, cover: false };
 export const documentPolicy = () => policy;
-export const setDocumentPolicy = (p: { resume: boolean; cover: boolean }) => {
+export const setDocumentPolicy = (p: DocumentPolicy) => {
   policy = p;
 };
 

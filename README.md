@@ -212,7 +212,7 @@ Every skill runs a command you can also type yourself, as `npx jev <command>` fr
 - **It will not choose a date for you.** If a form asks you to pick an interview or test slot, the tool leaves it for you.
 - **It will not sign in anywhere but where you allowed.** Without `/accounts`, a job behind a sign-in goes on your by-hand list. With it, the tool signs in on Workday only, never makes an account in a rehearsal, and never ticks a marketing box.
 - **It will not read your email**, with one exception you can turn on: the email an employer sends to prove your address when an account is made. Access is read-only, and that one email is all it looks for.
-- **It will not write a cover letter unless you asked for one**, with `/apply --cover` or in your profile. Without that, a job that requires one is skipped. A letter it does write is checked against your profile like the resume.
+- **It will not write a cover letter unless you asked for one**, with `/apply --cover` or in your profile (`"when_asked"`, or `"when_required"` for only the forms that will not go without one). Without that, a job that requires one is skipped. A letter it does write is checked against your profile like the resume.
 - **It will not give your GPA** unless the form cannot be sent without it, or you chose to always give it.
 - **It will not give the writer any tools.** Whichever model writes, it gets your facts, the posting and the open fields, and nothing it could act with.
 

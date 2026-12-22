@@ -8,6 +8,7 @@
 import path from "node:path";
 import { BROWSER, FORM, MEMORY, RUN } from "../config.js";
 import { isApplicationForm, type DumpedField, type FieldsDump, type FillPlan } from "../forms/fields.js";
+import { noPlace } from "../forms/region.js";
 import { gateAnswer, hasChoosableOptions, mapForm } from "../forms/mapForm.js";
 import { decidePageState, noFormNext } from "../forms/pageState.js";
 import type { JevClient } from "../jev/client.js";
@@ -542,6 +543,9 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
   const r = loadReport(jobId);
   if (r.state !== "filled" || r.stuck || isClean(r)) return r;
   const { dump: d, plan } = loadPlan(jobId);
+  // A form no one living where the person lives can answer truthfully is let go before the writer is asked.
+  const elsewhere = noPlace(plan.fields);
+  if (elsewhere) return saveReport({ ...r, ready: false, reason: elsewhere, resolution: { verdict: "skip", reason: elsewhere, answers: [] } });
   // Each page of a form has its own place in the answer memory.
   const memoryKey = r.page > 1 ? `${jobId}#p${r.page}` : jobId;
   const page = await pageFor(jobId);
@@ -563,7 +567,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     for (const x of [...r.failed, ...(r.leftBlank ?? [])]) if (dumped(x.selector)?.kind !== "file") add(x.selector, x.why);
     const before = await shownValues(page, plan.fields.map((f) => f.selector));
     const statesBefore = await controlStates(page, plan.fields.map((f) => f.selector));
-    for (const f of emptyRequiredFields(d, plan, before, statesBefore)) add(f.selector, "required and still empty");
+    for (const f of emptyRequiredFields(d, plan, before, statesBefore)) if (f.kind !== "file") add(f.selector, "required and still empty");
     // An option is shown with its question, so Claude can see which choice a group already holds.
     const withQuestion = (selector: string, label: string) => {
       const f = dumped(selector);

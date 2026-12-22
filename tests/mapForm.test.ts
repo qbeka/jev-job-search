@@ -300,6 +300,10 @@ describe("which document a file box asks for", () => {
     expect(fileBoxWants(box("Cover Letter (Attach)", "cover_letter"))).toBe("cover");
     expect(fileBoxWants(box("Autofill from resume"))).toBe("autofill");
     expect(fileBoxWants(box("Attach", "question_2"))).toBe("unnamed");
+    // The grades by other names, and a box that only compares a resume with the job: never the application's own resume box.
+    expect(fileBoxWants(box("Please attach your unofficial grade report"))).toBe("transcript");
+    expect(fileBoxWants(box("Upload your latest marksheet"))).toBe("transcript");
+    expect(fileBoxWants(box("Use AI to find out how well you match with this job", "resume"))).toBe("autofill");
   });
   it("never takes a transcript box for the resume, even when both words appear", () => {
     expect(fileBoxWants(box("Upload your transcript (not your resume)"))).toBe("transcript");

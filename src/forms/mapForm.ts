@@ -21,7 +21,8 @@ import { BANK_INTENTS } from "../answers/bank.js";
 import { countryOfLocations, locationTier } from "../jobs/hardFilters.js";
 import type { Job } from "../jobs/normalize.js";
 import { withDistinctLabels, type DumpedField, type FieldsDump, type FillPlan, type PlannedField } from "./fields.js";
-import { documentPolicy, documentsFor, tailorJob } from "../documents/tailor.js";
+import { regionPlan } from "./region.js";
+import { documentPolicy, documentsFor, tailorJob, type DocumentPolicy } from "../documents/tailor.js";
 import { loadQueue } from "../jobs/queue.js";
 
 const NONE = "__none__";
@@ -92,7 +93,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 12;
+const PLAN_VERSION = 13;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
@@ -450,6 +451,9 @@ export function isSlotChoice(f: DumpedField): boolean {
 /** Typing a name to sign an agreement is the candidate's act, not the tool's. An NDA is theirs to read first, whatever the box looks like. */
 const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
 
+/** The two words lists use for one answer. */
+const SAME_GENDER: Record<string, string[]> = { man: ["Male"], male: ["Man"], woman: ["Female"], female: ["Woman"] };
+
 /**
  * Other wordings a list may know a planned value by: the field of study's other names from the profile, and
  * "Other" for a school list that does not have the candidate's school, which is what that choice is for (seen
@@ -458,7 +462,7 @@ const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signatu
  */
 export function alternatesFor(p: Pick<PlannedField, "key" | "kind">, profile: Profile): { alternates?: string[] } {
   if (p.kind !== "combobox") return {};
-  const also = p.key === "major" ? profile.education[0]?.fieldAlso : p.key === "school" ? ["Other"] : undefined;
+  const also = p.key === "major" ? profile.education[0]?.fieldAlso : p.key === "school" ? ["Other"] : p.key === "gender" ? SAME_GENDER[profile.demographics.gender.trim().toLowerCase()] : undefined;
   return also?.length ? { alternates: also } : {};
 }
 
@@ -499,10 +503,17 @@ async function mapFormFresh(jev: JevClient, profile: Profile, job: Job, dump: Fi
       resolvedInCode.add(f.id);
     }
   });
+  // Where the person lives is a fact: a list of states and provinces that cannot hold it is settled here, never guessed at.
+  for (const f of dump.fields) {
+    const p = resolvedInCode.has(f.id) ? null : regionPlan(f, profile);
+    if (!p) continue;
+    planned.push(p);
+    resolvedInCode.add(f.id);
+  }
   // Tailored documents, when the person asked for them: the resume written for this job goes in the resume box,
   // and a cover letter is written when the form has a box for one, as a file or as text.
-  const coverBox = dump.fields.some((f) => COVER_LABEL.test(`${f.label} ${f.name} ${f.hint}`));
-  const policy = documentPolicy();
+  const policy = { resume: documentPolicy().resume, cover: wantsLetter(dump.fields, documentPolicy()) };
+  const coverBox = policy.cover;
   let docs = documentsFor(job.id, profile);
   if ((policy.resume && !docs) || (policy.cover && coverBox && !docs?.coverText)) {
     const entry = loadQueue().entries.find((e) => e.job.id === job.id);
@@ -707,15 +718,22 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
   return { ...base, action: "review", key, value: null, confidence: a.confidence, note: "unrecognized key" };
 }
 
+/** Whether this form gets a cover letter: it has a box for one, and the person asked for letters, or allowed one where the form will not go without it. */
+export const wantsLetter = (fields: Pick<DumpedField, "label" | "name" | "hint" | "required">[], asked: DocumentPolicy): boolean =>
+  fields.some((f) => COVER_LABEL.test(`${f.label} ${f.name} ${f.hint}`) && (asked.cover || (!!asked.coverIfRequired && f.required)));
+
 /** Which document a file box asks for, from its question, its name and its hint. The resume is never put in a box that asks for something else. */
 /** A box that asks for a cover letter, as a file or as text. */
 export const COVER_LABEL = /cover\s*letter|covering letter|letter of (motivation|interest|application)|motivation letter/i;
 
+/** The record of a person's grades, by the names schools and employers give it in different countries. */
+const TRANSCRIPT_LABEL = /transcript|grade (?:report|sheet|card)|mark ?sheets?\b|statement of (?:marks|results)|academic record|record of (?:study|studies|grades)/i;
+
 export function fileBoxWants(f: Pick<DumpedField, "label" | "name" | "hint" | "selector">): "resume" | "cover" | "transcript" | "graduate_transcript" | "autofill" | "other" | "unnamed" {
   const text = `${f.label} ${f.name} ${f.hint} ${f.selector}`;
-  if (/autofill|auto-fill|parse|prefill/i.test(text)) return "autofill";
+  if (/autofill|auto-fill|parse|prefill|how well you match|match with this job/i.test(text)) return "autofill";
   if (COVER_LABEL.test(text)) return "cover";
-  if (/transcript/i.test(text)) return /\b(graduate|master|phd|doctoral)\b/i.test(text) && !/undergraduate/i.test(text) ? "graduate_transcript" : "transcript";
+  if (TRANSCRIPT_LABEL.test(text)) return /\b(graduate|master|phd|doctoral)\b/i.test(text) && !/undergraduate/i.test(text) ? "graduate_transcript" : "transcript";
   if (/resume|résumé|\bcv\b|curriculum/i.test(text)) return "resume";
   if (/cover|letter|portfolio|photo|picture|certificate|writing sample|work sample|reference|other|additional/i.test(text)) return "other";
   return "unnamed";

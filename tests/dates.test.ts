@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateFormatOf, isoOf, monthOfHeading, shapedForBox, showsDate, showsValue, toYmd } from "../src/util/dates.js";
+import { dateFormatOf, dayOff, isoOf, monthOfHeading, shapedForBox, showsDate, showsValue, toYmd } from "../src/util/dates.js";
 
 describe("toYmd", () => {
   it("reads the ways a date is written", () => {
@@ -45,6 +45,18 @@ describe("showsDate", () => {
     expect(showsDate("June 1, 2027", d)).toBe(false);
     expect(showsDate("05/02/2027", d)).toBe(false);
     expect(showsDate("", d)).toBe(false);
+  });
+});
+
+describe("dayOff", () => {
+  it("writes the day the box's own way when the box took it for the day before", () => {
+    expect(dayOff("2027-05-03", "05/02/2027")).toBe("05/03/2027");
+    expect(dayOff("May 2027", "04/30/2027")).toBe("05/01/2027");
+  });
+  it("leaves a right day, another format and words alone", () => {
+    expect(dayOff("2027-05-03", "05/03/2027")).toBeNull();
+    expect(dayOff("2027-05-03", "2 May 2027")).toBeNull();
+    expect(dayOff("Immediately", "05/02/2027")).toBeNull();
   });
 });
 

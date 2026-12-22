@@ -9,7 +9,7 @@ import type { Method } from "../knowledge/sites.js";
 import type { Profile } from "../profile/schema.js";
 import { sleep, type Page } from "./cdp.js";
 import { pickDate } from "./calendar.js";
-import { showsPicked, showsValue } from "../util/dates.js";
+import { dayOff, showsPicked, showsValue } from "../util/dates.js";
 import { fillDropdown, fillDropdownByClicking } from "./dropdowns.js";
 import { showsPlanned, type Failure, type Fill } from "./report.js";
 import { controlStates, inFront, script, shownValues, trace, type Point } from "./session.js";
@@ -134,7 +134,14 @@ export async function applyFills(page: Page, wanted: Fill[], profile: Profile, g
     if (landed || failed.some((x) => x.selector === f.selector)) continue;
     if (f.kind === "checkbox" && !/^(true|yes|1|on|checked)$/i.test(f.value)) continue;
     const why = f.kind === "combobox" ? await fillDropdownByClicking(page, f.selector, f.value, hints, f) : TYPED_KINDS.has(f.kind) ? await typeInto(page, f.selector, f.value) : f.kind === "radio" ? await clickGroupOption(page, f.selector, f.value) : "the page did not keep the value";
-    const after = (await shownValues(page, [f.selector]))[0] ?? "";
+    let after = (await shownValues(page, [f.selector]))[0] ?? "";
+    // A date box that reads 2027-05-03 as midnight in London shows May 2 in America (seen on Ashby). It is given the
+    // day again the way it writes days itself.
+    const day = !why && f.kind === "text" && dayOff(f.value, after);
+    if (day) {
+      await typeInto(page, f.selector, day);
+      after = (await shownValues(page, [f.selector]))[0] ?? "";
+    }
     if (why || !after) failed.push({ selector: f.selector, why: why ?? "the page did not keep the value" });
     else if (f.kind === "combobox" ? !tookChoice(f, after) : TYPED_KINDS.has(f.kind) && !showsValue(f.value, after)) failed.push({ selector: f.selector, why: `the box shows "${after.slice(0, 40)}" instead of "${f.value.slice(0, 40)}"` });
     else guide?.landed(f.selector, TYPED_KINDS.has(f.kind) ? "typed" : "clicked");
