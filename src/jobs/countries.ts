@@ -109,7 +109,9 @@ const EXPLICIT_NA = /united states|\bU\.?S\.?A?\b|\bcanada\b/i;
  */
 function countriesIn(location: string): string[] {
   const na = countryOfLocations([location]);
-  const elsewhere = MATCHERS.filter((m) => m.re.some((r) => r.test(location)));
+  // New Mexico is a state, not the country.
+  const text = location.replace(/new mexico/gi, "NM");
+  const elsewhere = MATCHERS.filter((m) => m.re.some((r) => r.test(text)));
   if (!elsewhere.length) return na ? [na] : [];
   if (!na || EXPLICIT_NA.test(location) && elsewhere.every((m) => !COUNTRIES[m.name]!.names.some((n) => usable(n) && word(n).test(location)))) {
     return na ? [na] : elsewhere.map((m) => m.name);
@@ -180,6 +182,23 @@ export function countriesNamed(text: string): string[] {
   const words = ` ${text.toLowerCase().replace(/[^\p{L}]+/gu, " ")} `;
   for (const [name, c] of Object.entries(COUNTRIES)) if (c.names.some((n) => n.length > 3 && /^[\p{L} ]+$/u.test(n) && words.includes(` ${n} `))) found.add(name);
   return [...found];
+}
+
+/** What only an employer in the United States writes: its retirement plan, its work visa, its hiring check, its tax form. */
+const US_ONLY = /\b401\s?\(?k\)?|\bH-?1B\b|\bE-Verify\b|\bW-?2 (?:employee|position|role)\b|\bForm I-9\b/i;
+/** Where a posting says the person has to be or be allowed to work, as opposed to a country it only mentions. */
+const PLACED = /\b(?:authori[sz]ed to work|(?:right|eligible|eligibility|authori[sz]ation) to work|must (?:be )?(?:live|reside|located|based|living|residing)|(?:be|are|is) (?:based|located)|remote(?:ly)?(?: \w+)?|open (?:only )?to candidates)\b[^.;\n]{0,25}?\b(?:in|within|from|across)\b([^.;\n]{0,60})/gi;
+
+/**
+ * The one country a posting's own words place the job in, for a location that says only "Remote". Null when they
+ * place it in none or in several: a country the posting merely mentions is not where the job is.
+ */
+export function countryOfPosting(description: string | undefined): string | null {
+  if (!description) return null;
+  const found = new Set<string>();
+  for (const m of description.matchAll(PLACED)) countriesNamed(m[1]!).forEach((name) => found.add(name));
+  if (US_ONLY.test(description)) found.add("United States");
+  return found.size === 1 ? [...found][0]! : null;
 }
 
 const FREE_MOVEMENT = new Set("Austria,Belgium,Bulgaria,Croatia,Cyprus,Czech Republic,Czechia,Denmark,Estonia,Finland,France,Germany,Greece,Hungary,Iceland,Ireland,Italy,Latvia,Liechtenstein,Lithuania,Luxembourg,Malta,Netherlands,Norway,Poland,Portugal,Romania,Slovakia,Slovenia,Spain,Sweden,Switzerland".split(","));

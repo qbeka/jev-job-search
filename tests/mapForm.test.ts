@@ -101,6 +101,26 @@ describe("questionsFor", () => {
     const allowed = { ...profile, answers: [...profile.answers, { question: "Arbitration agreements, terms and acknowledgements", answer: "I agree. Tick every box needed to submit." }] };
     expect(planField(field({ kind: "checkbox", label: "I agree to the Arbitration Agreement" }), sure, allowed, j)).toMatchObject({ action: "fill" });
     expect(approvesAgreements(profile)).toBe(false);
+    // A general yes covers site terms, never something that binds the person.
+    const routine = { ...profile, answers: [...profile.answers, { question: "Site terms, notices and acknowledgements needed to apply", answer: "I agree. Tick them." }] };
+    expect(planField(field({ kind: "checkbox", label: "I accept the terms of use" }), sure, routine, j)).toMatchObject({ action: "fill" });
+    for (const label of ["I agree to the Arbitration Agreement", "I acknowledge and accept the NDA", "I consent to a complete background check"]) {
+      expect(planField(field({ kind: "checkbox", label }), sure, routine, j)).toMatchObject({ action: "review" });
+      expect(gateAnswer(field({ kind: "checkbox", label }), "true", routine, j)).toMatch(/yours to decide/);
+    }
+  });
+  it("signs only a statement that the application is true, and only when the person allowed it", () => {
+    const j = job(["Toronto, ON"]);
+    const signs = { ...profile, answers: [...profile.answers, { question: "May your typed name or initials certify that an application is true?", answer: "Yes" }] };
+    const full = `${profile.name.first} ${profile.name.last}`;
+    const initials = field({ kind: "text", label: "I attest that the information in this application is true and complete. Enter your initials" });
+    const name = field({ kind: "text", label: "Electronic signature: I certify that my answers are true. Type your full name" });
+    const nda = field({ kind: "text", label: "Please review the NDA and type your full name to confirm it is complete" });
+    const none = { type: "choice", choice: "leave_blank", confidence: 0.9, probabilities: {} } as never;
+    expect(planField(initials, none, signs, j)).toMatchObject({ action: "fill", value: `${profile.name.first[0]}${profile.name.last[0]}`.toUpperCase() });
+    expect(planField(name, none, signs, j)).toMatchObject({ action: "fill", value: full });
+    expect(planField(name, none, profile, j)).toMatchObject({ action: "review" });
+    expect(planField(nda, none, signs, j)).toMatchObject({ action: "review" });
   });
   it("puts the section into the question", () => {
     const q = questionsFor([field({ id: "s", kind: "text", label: "Start Date", section: "Education" })]);

@@ -8,7 +8,7 @@
  * Checkboxes: a noul, "should this be checked".
  * File inputs: resume upload, no model needed.
  */
-import { countriesNamed, mayWorkUnlisted, normalizeCountry, postingCountries } from "../jobs/countries.js";
+import { countriesNamed, mayWorkUnlisted, normalizeCountry, postingCountries, countryOfPosting } from "../jobs/countries.js";
 import { FORM, CACHE, PATHS } from "../config.js";
 import { hashOf, KeyedCache } from "../util/cache.js";
 import { isoOf, shapedForBox, toYmd } from "../util/dates.js";
@@ -173,7 +173,10 @@ export function countryOf(label: string, job: Job, profile: Profile): string | n
   const known = countryOfLocations(job.locations);
   if (known) return known;
   const { countries } = postingCountries(job.locations);
-  return countries.length === 1 ? countries[0]! : null;
+  if (countries.length) return countries.length === 1 ? countries[0]! : null;
+  // H-1B is a visa of one country, whatever the posting's location says.
+  if (/\bH-?1B\b/i.test(label)) return "United States";
+  return countryOfPosting(job.description);
 }
 
 /** Yes or No, when an option plainly says one of them. */
@@ -182,15 +185,49 @@ export const polarity = (label: string): "Yes" | "No" | null => (/^\s*yes\b/i.te
 /** The true answer to a question about the right to work, from the profile. Null when the country cannot be told. */
 export function truthFor(category: Category, label: string, profile: Profile, job: Job): "Yes" | "No" | null {
   const country = countryOf(label, job, profile);
-  if (!country) return null;
+  if (!country) {
+    // Offices in several countries: settled when the answer is the same in every one of them.
+    const { countries } = postingCountries(job.locations);
+    if (countries.length < 2 || countriesNamed(label).length || RESIDENCE_Q.test(label)) return null;
+    const each = new Set(countries.map((c) => truthFor(category, label, profile, { ...job, locations: [c] })));
+    return each.size === 1 ? [...each][0]! : null;
+  }
   const auth = authForCountry(profile, country);
   const { authorizedCountries, authorizedWithSponsorshipLater } = profile.workAuthorization;
   if (auth.authorized === "No" && mayWorkUnlisted(country, [...authorizedCountries, ...(authorizedWithSponsorshipLater ?? [])])) return null;
   return category === "authorization" ? auth.authorized : category === "sponsorship" ? auth.requires_sponsorship : null;
 }
 
-/** True when the person's standing answers say the tool may accept agreements for them. */
-export const approvesAgreements = (profile: Profile): boolean => profile.answers.some((a) => /agreement|acknowledg|terms|attestation/i.test(a.question) && /\b(i agree|tick)\b/i.test(a.answer));
+/** What binds or exposes the person beyond the application itself. A general yes to terms and notices never covers these. */
+const BINDING = /\bNDA\b|non-?disclosure|confidentiality agreement|arbitrat|class action|jury trial|non-?compet|non-?solicit|background (?:check|screening|investigation)|consumer report|credit (?:check|report)|drug (?:test|screen)|polygraph|criminal|penalt(?:y|ies) of (?:law|perjury)|assignment of inventions?/i;
+const AGREES = /\b(i agree|tick)\b/i;
+
+/**
+ * True when the person's standing answers say the tool may accept agreements for them. For one that binds them
+ * (an NDA, arbitration, a background check) their standing answer has to name that very thing, or be to this question.
+ */
+export function approvesAgreements(profile: Profile, label = ""): boolean {
+  const binding = BINDING.exec(label)?.[0].toLowerCase().replace(/[^a-z ]/g, "");
+  return profile.answers.some((a) => AGREES.test(a.answer) && (binding
+    ? ` ${a.question.toLowerCase().replace(/[^a-z ]/g, "")}`.includes(` ${binding}`)
+    : /agreement|acknowledg|terms|attestation/i.test(a.question)));
+}
+
+/** A line that certifies the application is true, as opposed to one that signs a contract. */
+const CERTIFIES = /\b(?:true|accurate|correct|complete|truthful)\b/i;
+const ATTESTS = /\b(?:attest|certify|affirm|declare|confirm|signature|sign|sign(?:ed|ing)|initials?)\b/i;
+/** True when the person said once that their typed name or initials may certify that an application is true. */
+export const signsFor = (profile: Profile): boolean => profile.answers.some((a) => /typed name or initials/i.test(a.question) && polarity(a.answer) === "Yes");
+
+/** The name or initials to type under a statement that the application is true. Null when it is not one, or they never allowed it. */
+export function signatureFor(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, profile: Profile): string | null {
+  if (f.kind !== "text" || !signsFor(profile)) return null;
+  const words = `${f.label} ${f.section ?? ""} ${f.hint ?? ""}`;
+  if (BINDING.test(words) || !CERTIFIES.test(words) || !ATTESTS.test(words)) return null;
+  const { first, last } = profile.name;
+  if (/\binitials?\b/i.test(words)) return `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase();
+  return SIGNATURE_LABEL.test(words) || /\bsignature\b|\bsign\b/i.test(words) ? `${first} ${last}` : null;
+}
 
 /** "Have you applied to us before?" Nothing in a resume settles it. "Applied machine learning" is not it. */
 const APPLIED_Q = /\bappl(?:ied|y) (?:here|to|with|for|at)\b[^?]*\b(?:before|previously|in the past|(?:past|last) \w+ (?:days|weeks|months|years?))\b|\b(?:previously|ever|already|recently) (?:applied|submitted an application)\b(?! (?:machine|deep|statistic|math))|\b(?:previous|prior|past) applications?\b/i;
@@ -236,6 +273,9 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
     const said = polarity(value);
     return said !== null && said !== truth ? `the answer "${value.slice(0, 30)}" does not match your standing answers, which say ${truth}` : null;
   }
+  // Whoever answered, a tick that binds the person beyond the application needs their own word for it.
+  if (f.kind === "checkbox" && BINDING.test(f.label) && categoryOf(f) === "agreement" && /^(true|yes|1|on|checked)$/i.test(value) && !approvesAgreements(profile, f.label)
+    && !profile.answers.some((a) => plain(a.question) === plain(f.label) && /^(yes|true|i agree)/i.test(a.answer.trim()))) return "accepting this is yours to decide";
   if (f.kind !== "text" && f.kind !== "textarea" && unknownUse(f.label, profile, job)) return "only you know whether you use their product";
   const category = categoryOf(f);
   if (category !== "authorization" && category !== "sponsorship") return null;
@@ -555,6 +595,8 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
     const intl = /\+\d|country code|international/i.test(`${f.placeholder} ${f.hint}`);
     return { ...base, action: "fill", key: intl ? "phone_with_country_code" : "phone", value: intl ? `${profile.phone.countryCode}${profile.phone.national}` : profile.phone.national, confidence: 1, note: null };
   }
+  const signature = signatureFor(f, profile);
+  if (signature) return { ...base, action: "fill", key: "signature", value: signature, confidence: 1, note: "certifies the application is true, as the standing answers allow" };
   if (SIGNATURE_LABEL.test(f.label)) return { ...base, action: "review", key: "signature", value: null, confidence: 1, note: "signing an agreement is for the candidate to do" };
   if (isSlotChoice(f)) return { ...base, action: "review", key: "schedule", value: null, confidence: 1, note: "choosing a date or a time slot is for the candidate to do" };
   if (asksAppliedBefore(f.label) && f.kind !== "checkbox") {
@@ -578,7 +620,7 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
     const p = (answer as NoulAnswer).noul;
     if (p >= FORM.gates.tick) {
       // Accepting an agreement is the person's: the tool ticks it when their standing answers say so, or when it only says the application is true.
-      if (categoryOf(f) === "agreement" && !ROUTINE_AGREEMENT.test(f.label) && !approvesAgreements(profile)) {
+      if (categoryOf(f) === "agreement" && (BINDING.test(f.label) || !ROUTINE_AGREEMENT.test(f.label)) && !approvesAgreements(profile, f.label)) {
         return { ...base, action: "review", key: "unknown", value: null, confidence: p, note: "accepting this is yours to decide; a standing answer about agreements lets the tool tick it" };
       }
       return { ...base, action: "fill", key: "checked", value: "true", confidence: p, note: null };
