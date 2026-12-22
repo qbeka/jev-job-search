@@ -21,6 +21,11 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- "Have you applied to us before?" was always answered No. It is now
+  answered from your standing answers ("Which companies have you applied
+  to before?"), and a form that requires it waits for you when they do not
+  say. The same goes for a choice about whether you use the company's own
+  product.
 - An agreement box that stays disabled until its text is scrolled to the
   end (Tesla) is now read and reported like any other question. Before, it
   was not seen, and Submit did nothing.

@@ -105,7 +105,9 @@ it answered. Write the answer in the user's words.
 6. History questions the resume does not cover: a criminal conviction, a
    non-compete agreement, having worked at or applied to the company
    before, relatives who work there, a security clearance. Ask for each one
-   plainly. Do not assume "no".
+   plainly. Do not assume "no". Save the companies they applied to as the
+   answer to "Which companies have you applied to before?" ("None" if none):
+   without it, a form that requires the question waits for the user.
 7. If a posting asks for a graduation date or year of study that is not
    yours, should the tool still apply? Every date is still answered
    truthfully.
