@@ -39,6 +39,7 @@ vi.mock("../src/forms/mapForm.js", async (load) => ({
   },
 }));
 const { continueJob, keptByPerson } = await import("../src/browser/formRunner.js");
+const { fillDropdown } = await import("../src/browser/dropdowns.js");
 const { dump, install, READ_THROUGH_EXPR } = await import("../src/browser/session.js");
 
 const GATED = `<form><label>Legal name <input name="legal" required></label>
@@ -52,6 +53,15 @@ const FORM = `<form onsubmit="return false"><label>First name <input name="first
   <label>City <input name="city" required></label><label>Why us <textarea name="why" required></textarea></label>
   <label><input type="checkbox" name="texts"> Send me text messages</label><label><input type="checkbox" name="terms" required> I agree to the privacy notice</label>
   <button type="submit">Submit application</button></form>`;
+
+/** A list whose rows move up one as it is pressed, the first time: the press meant for Male ends on Female. */
+const SHIFTS = `<form onsubmit="return false"><div class="field"><label for="g">Gender</label><input id="g" role="combobox" aria-expanded="false" aria-controls="lb" readonly>
+  <ul id="lb" role="listbox" hidden style="list-style:none;margin:0;padding:0;position:relative"><li role="option" style="height:30px">Male</li><li role="option" style="height:30px">Female</li><li role="option" style="height:30px">Decline to say</li></ul></div>
+  <button type="submit">Submit</button></form><script>let moved = false;
+  const show = (on) => { lb.hidden = !on; g.setAttribute("aria-expanded", String(on)); };
+  g.addEventListener("click", () => show(lb.hidden));
+  lb.addEventListener("mousedown", () => { if (!moved) { moved = true; lb.style.top = "-30px"; } });
+  for (const o of lb.children) o.addEventListener("mouseup", () => { g.value = o.textContent; lb.style.top = "0"; show(false); });</script>`;
 
 describe("what the person's hand stays on", () => {
   const f = (label: string, over: Partial<{ kind: string; required: boolean; name: string; section: string }> = {}) => ({ kind: "text", label, required: true, name: "", section: "", ...over });
@@ -82,7 +92,7 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
   };
 
   beforeAll(async () => {
-    server = createServer((req, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Apply</title>${req.url === "/gated" ? GATED : FORM}`));
+    server = createServer((req, res) => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Apply</title>${req.url === "/gated" ? GATED : req.url === "/shifts" ? SHIFTS : FORM}`));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     port = await new Promise<number>((resolve) => {
@@ -118,6 +128,13 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     expect(await page.evaluate("other.scrollTop")).toBe(0);
     await page.evaluate("(text.scrollTop = 0, agree.disabled = true)");
     expect(await page.evaluate(READ_THROUGH_EXPR)).toEqual({ scrolled: 0, shut: 1 });
+    page.close();
+  }, 60_000);
+
+  it("picks the wanted row even when the list moves under the click", async () => {
+    const page = await open("/shifts");
+    expect(await fillDropdown(page, "#g", "Male", [])).toMatchObject({ why: null });
+    expect(await page.evaluate("[moved, g.value]")).toEqual([true, "Male"]);
     page.close();
   }, 60_000);
 

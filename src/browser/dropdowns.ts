@@ -322,6 +322,19 @@ async function clickAndPick(page: Page, selector: string, whole: string, hints: 
     await sleep(BROWSER.pollMs);
     shown = (await shownValues(page, [selector]))[0] ?? "";
   }
+  // A list that shifts as it is pressed takes the click on the row beside. The box then shows another of its own
+  // options, so the list is opened again and the wanted row itself is pressed, wherever it has moved to.
+  const picked = choice;
+  const anotherRow = () => !!shown && norm(shown) !== norm(picked) && opts.some((o) => norm(o) === norm(shown));
+  if (!opened && anotherRow()) {
+    await openDropdown(page, selector);
+    await waitOptions(page, selector, false, (seen) => seen.includes(picked));
+    if (await page.awj<boolean>("clickOption", selector, picked).catch(() => false)) {
+      await sleep(BROWSER.pollMs * 2);
+      shown = (await shownValues(page, [selector]))[0] ?? "";
+    } else await closeDropdown(page);
+    if (anotherRow()) return `the list shows "${shown.slice(0, 40)}" after "${picked}" was clicked`;
+  }
   if (shown && shown === before && !showsValue(choice, shown)) {
     // The box still shows what it held: the click was on a heading, and what the box holds may be one of the choices
     // under that very heading, picked on an earlier visit. Then the box is right as it is.
