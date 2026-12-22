@@ -41,7 +41,7 @@ npx jev templates --use mine
 
 `npx jev templates` lists what is registered and which one `/tailor` uses. The stock pair is in `src/documents/templates/default/`, the easiest starting point to copy.
 
-Two pairs ship with the tool: `default`, and `jake`, the layout of Jake Gutierrez's LaTeX resume. Switch with `npx jev templates --use jake`.
+Two pairs ship with the tool: `default`, and `jake`, the layout of Jake Gutierrez's LaTeX resume. Switch with `npx jev templates --use jake`. Wrap each part of your own template in `<!--part:projects-->` and `<!--/part-->` (also `education`, `experience`, `skills`) and a note can change their order.
 
 To say how your resume should be written, put it in your own words in `data/resume.local.md`: "lead with projects, two bullets each, leave out the retail job". Tailored resumes follow it. It steers order, length and tone; it cannot add a fact your profile does not hold.
 

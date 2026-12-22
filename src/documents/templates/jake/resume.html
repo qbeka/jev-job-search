@@ -6,9 +6,9 @@
   * { box-sizing: border-box; }
   body { font-family: "Latin Modern Roman", "LM Roman 10", "CMU Serif", "Times New Roman", Times, serif; font-size: 10.5pt; line-height: 1.2; color: #000; margin: 0; font-variant-ligatures: none; }
   h1 { font-size: 24pt; line-height: 1.05; font-weight: 700; font-variant-caps: small-caps; text-align: center; margin: 0 0 3pt; }
-  .contact { text-align: center; font-size: 9.5pt; margin: 0 0 7pt; }
+  .contact { text-align: center; font-size: 9pt; margin: 0 0 7pt; }
   .contact span { white-space: nowrap; }
-  .contact span + span::before { content: "|"; margin: 0 5pt; }
+  .contact span:not(:last-child)::after { content: "|"; margin: 0 2pt 0 4.5pt; }
   h2 { font-size: 12pt; font-weight: 400; font-variant-caps: small-caps; border-bottom: 0.6pt solid #000; padding-bottom: 1pt; margin: 9pt 0 4pt; break-after: avoid; }
   section { padding: 0 0 0 0.15in; }
   .item { margin: 0 0 5pt; }
@@ -22,7 +22,8 @@
 </style></head>
 <body>
 <h1>{{name}}</h1>
-<div class="contact">{{#contactList}}<span>{{.}}</span>{{/contactList}}</div>
+<div class="contact">{{#contactList}}<span>{{.}}</span> {{/contactList}}</div>
+<!--part:education-->
 {{#education.length}}<h2>Education</h2>{{/education.length}}
 <section>
 {{#education}}
@@ -30,6 +31,8 @@
 <div class="sub">{{degreeLine}}</div></div>
 {{/education}}
 </section>
+<!--/part-->
+<!--part:experience-->
 {{#experience.length}}<h2>Experience</h2>{{/experience.length}}
 <section>
 {{#experience}}
@@ -38,6 +41,8 @@
 <ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul></div>
 {{/experience}}
 </section>
+<!--/part-->
+<!--part:projects-->
 {{#projects.length}}<h2>Projects</h2>{{/projects.length}}
 <section>
 {{#projects}}
@@ -45,8 +50,11 @@
 <ul>{{#bullets}}<li>{{.}}</li>{{/bullets}}</ul></div>
 {{/projects}}
 </section>
+<!--/part-->
+<!--part:skills-->
 {{#skillGroups.length}}<h2>Technical Skills</h2>{{/skillGroups.length}}
 <section class="skills">
 {{#skillGroups}}<div><strong>{{label}}</strong>: {{items}}</div>{{/skillGroups}}
 </section>
+<!--/part-->
 </body></html>

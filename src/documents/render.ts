@@ -91,9 +91,20 @@ const contactBits = (profile: Profile): string[] => {
   return bits.filter((b) => b.trim());
 };
 
+/** The parts a template marks with <!--part:projects--> to <!--/part-->, in the order asked for. Any not named keep the template's order after them. */
+export function orderParts(html: string, sections: readonly string[] | undefined): string {
+  const marked = /<!--part:(\w+)-->[\s\S]*?<!--\/part-->/g;
+  const parts = [...html.matchAll(marked)].map((m) => ({ name: m[1] ?? "", html: m[0] }));
+  if (!sections?.length || parts.length < 2) return html;
+  const rank = (name: string) => (sections.includes(name) ? sections.indexOf(name) : sections.length);
+  const sorted = parts.map((p, i) => ({ ...p, i })).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i);
+  let n = 0;
+  return html.replace(marked, () => sorted[n++]?.html ?? "");
+}
+
 /** The resume through the template in use. */
 export function resumeHtml(profile: Profile, t: Tailored): string {
-  return renderTemplate(readFileSync(activeTemplate().resume, "utf8"), resumeView(profile, t));
+  return orderParts(renderTemplate(readFileSync(activeTemplate().resume, "utf8"), resumeView(profile, t)), t.sections);
 }
 
 /** The cover letter through the template in use. */

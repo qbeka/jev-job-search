@@ -27,6 +27,8 @@ export const Tailored = z.object({
   /** The profile's jobs, with the bullets that matter for this posting, in the profile's own words. */
   experience: z.array(z.object({ company: z.string(), title: z.string(), bullets: z.array(z.string().min(10).max(400)).min(1).transform((b) => b.slice(0, DOCUMENTS.maxBullets)) })).min(1),
   projects: z.array(z.object({ name: z.string(), bullets: z.array(z.string().min(10).max(400)).min(1).transform((b) => b.slice(0, DOCUMENTS.maxBullets)) })).default([]),
+  /** The order of the parts, only when the candidate asked for one. The rest follow in the template's order. */
+  sections: z.array(z.enum(["education", "experience", "projects", "skills"])).optional().catch(undefined),
   coverLetter: z.object({ greeting: z.string().max(80), paragraphs: z.array(z.string().min(40).max(1200)).min(2).transform((p) => p.slice(0, 5)), closing: z.string().max(80) }).optional(),
   /** The posting's keywords the resume now carries, and the ones the profile cannot support. */
   keywordsCovered: z.array(z.string()).default([]),
@@ -64,7 +66,7 @@ const SYSTEM = [
 /** How the person wants it written, in their own words, or "". */
 export const resumeNotes = (): string => (existsSync(DOCUMENTS.notes) ? readFileSync(DOCUMENTS.notes, "utf8").trim().slice(0, DOCUMENTS.maxNotes) : "");
 const withNotes = (notes: string) =>
-  notes ? `\n\nHow the candidate wants it written. Follow this for order, emphasis, length and tone. It never overrides the truth rules above, and a fact it mentions that the candidate's facts do not hold is left out:\n${notes}` : "";
+  notes ? `\n\nHow the candidate wants it written. Follow this for order, emphasis, length and tone. It never overrides the truth rules above, and a fact it mentions that the candidate's facts do not hold is left out. If it says which part comes first or in what order they go, also return "sections", an array of "education", "experience", "projects" and "skills" in that order. Otherwise leave "sections" out:\n${notes}` : "";
 /** The look and the wishes a document was written under, so a rehearsal can tell when they have changed since. */
 const styleNow = () => `${activeTemplate().name}|${hashOf(resumeNotes())}`;
 
@@ -330,6 +332,14 @@ export async function makeResume(profile: Profile, notes = resumeNotes()): Promi
 
 /** Drops one bullet: the last of the last project with more than one, else the last of the last job with more than one. */
 export function trimOnce(t: Tailored): Tailored | null {
+  // Someone who leads with projects keeps them: their jobs are shortened first.
+  const at = (s: "projects" | "experience") => (t.sections?.includes(s) ? t.sections.indexOf(s) : 9);
+  if (at("projects") < at("experience")) {
+    for (let i = t.experience.length - 1; i >= 0; i--) {
+      const e = t.experience[i];
+      if (e && e.bullets.length > 1) return { ...t, experience: t.experience.map((x, j) => (j === i ? { ...x, bullets: x.bullets.slice(0, -1) } : x)) };
+    }
+  }
   for (let i = t.projects.length - 1; i >= 0; i--) {
     const p = t.projects[i];
     if (p && p.bullets.length > 1) return { ...t, projects: t.projects.map((x, j) => (j === i ? { ...x, bullets: x.bullets.slice(0, -1) } : x)) };

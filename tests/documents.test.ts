@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProfileSchema } from "../src/profile/schema.js";
 import { machineTells, plainResume, Tailored, resumeMarkdown, trimOnce, unsupportedClaims } from "../src/documents/tailor.js";
-import { coverHtml, escapeHtml, pdfPages, resumeHtml, resumeView, skillGroups } from "../src/documents/render.js";
+import { coverHtml, escapeHtml, pdfPages, orderParts, resumeHtml, resumeView, skillGroups } from "../src/documents/render.js";
 import { renderTemplate } from "../src/documents/template.js";
 import { fileBoxWants } from "../src/forms/mapForm.js";
 
@@ -135,5 +135,27 @@ describe("a resume made from the profile alone", () => {
   it("puts each skill under the heading the profile keeps it in", () => {
     const [lang, tool] = [profile.skills.languages[0]!, profile.skills.tools[0]!];
     expect(skillGroups(profile, [tool, "Something new", lang])).toEqual([{ label: "Languages", items: lang }, { label: "Developer Tools", items: tool }, { label: "Also", items: "Something new" }]);
+  });
+});
+
+describe("the order of a resume's parts", () => {
+  const html = "<h1>N</h1><!--part:education-->E<!--/part-->\n<!--part:experience-->X<!--/part-->\n<!--part:projects-->P<!--/part--><p>end</p>";
+  const text = (h: string) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+  it("puts what was asked for first and leaves the rest as the template has it", () => {
+    expect(text(orderParts(html, ["projects"]))).toBe("NPEXend");
+    expect(text(orderParts(html, ["projects", "skills", "experience"]))).toBe("NPXEend");
+    expect(orderParts(html, undefined)).toBe(html);
+  });
+  it("works with both layouts that ship", () => {
+    for (const name of ["jake", "default"]) {
+      const marks = [...readFileSync(`src/documents/templates/${name}/resume.html`, "utf8").matchAll(/<!--part:(\w+)-->/g)].map((m) => m[1]);
+      expect([...marks].sort()).toEqual(["education", "experience", "projects", "skills"]);
+    }
+  });
+  it("shortens the jobs before the projects when projects lead", () => {
+    const t = { ...plainResume(profile), sections: ["projects" as const] };
+    const cut = trimOnce({ ...t, experience: t.experience.map((e) => ({ ...e, bullets: ["one thing that shipped", "another thing that shipped"] })) });
+    expect(cut?.projects).toEqual(t.projects);
+    expect(cut?.experience.at(-1)?.bullets).toHaveLength(1);
   });
 });

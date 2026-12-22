@@ -13,7 +13,8 @@ changed for a person using the tool and what changed for a contributor.
 
 ### Added
 - Jake's resume, the one-page layout most software applicants use, ships as
-  a second template: `templates --use jake`.
+  a second template: `templates --use jake`. A note such as "lead with projects"
+  also moves that part to the top.
 - `make-resume` makes a one-page resume from your profile, for no job in
   particular. Say how you want it with `--notes`, or once and for all in
   `data/resume.local.md`, which tailored resumes follow too. Every claim is
