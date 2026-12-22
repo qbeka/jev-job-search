@@ -12,6 +12,14 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- Searches for people who may work in neither the United States nor Canada look
+  harder in their own countries: each country's own listing is read, 100 more
+  boards with engineering roles in India are polled, a plain title ("Software
+  Engineer") counts as early-career when the posting asks for 2 years or fewer, and
+  a posting still open on the company's own board counts for up to 90 days. Such a
+  search rates at most 30 new postings; the rest wait for the next one.
+- One search adds at most its 25 best new matches, and 3 from one employer. The
+  rest wait and are weighed again next time, at no cost.
 - A form's open questions are saved with their options (`asks` in the report), a
   group of boxes as one question. Your own answer to a right-to-work question
   counts when the posting's country can't be told.
@@ -34,6 +42,13 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- A web request that stalled for good could end a whole search without a word. It
+  now times out like any other.
+- "Senior Software Engineer I" and "Principal Software Engineer 1" are no longer
+  taken for entry-level roles, nor are support, talent and business development
+  roles for software ones. A job placed only as "Remote" is dropped when its title
+  or its own words place it in a country you can't work in.
+- A town the tool can't place abroad no longer ranks as if it were in your country.
 
 - Questions about the right to work in countries outside North America are answered from the profile instead of being held. "Do you need us to sponsor you?" is no longer read as a question about the United States.
 - A cookie banner is declined before filling starts, also in a tab that is in the background. Before, it was only declined at Submit, so dropdowns under it could not be opened.

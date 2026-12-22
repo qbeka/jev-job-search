@@ -21,9 +21,10 @@ const NOT_RERATED: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s 
 /** Jobs kept in the queue when their posting is gone from every list: sent, unconfirmed, or waiting on the person or a run. */
 const CARRIED_OVER: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s !== "skipped" && s !== "failed");
 import { rateJob, type FitResult } from "./jobs/rate.js";
-import { avoidedCompany, levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
+import { avoidedCompany, companyKey, levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
+import { isEarlyByText } from "./jobs/early.js";
 import { shortlist } from "./jobs/shortlist.js";
-import { workRightsReason } from "./jobs/countries.js";
+import { COUNTRIES, countryCode, countriesNamed, countryOfPosting, normalizeCountry, postingCountries, workRightsReason } from "./jobs/countries.js";
 import { loadRows, saveRows, upsertEntries } from "./log/csv.js";
 import { usStatus, type Profile } from "./profile/schema.js";
 import type { Answer } from "./jev/types.js";
@@ -31,7 +32,7 @@ import { KeyedCache } from "./util/cache.js";
 import { fetchAshbyBoard } from "./sources/ats/ashby.js";
 import { fetchGreenhouseBoard } from "./sources/ats/greenhouse.js";
 import { fetchLeverBoard } from "./sources/ats/lever.js";
-import { boardsFromJobs, type Board } from "./sources/companies.js";
+import { boardsFromJobs, COUNTRY_SEED_BOARDS, GLOBAL_SEED_BOARDS, SEED_BOARDS, type Board } from "./sources/companies.js";
 import { fetchReadmeSources } from "./sources/githubReadme.js";
 import { fetchSimplify } from "./sources/simplify.js";
 import { fetchJobsWithPay } from "./sources/jobswithpay.js";
@@ -55,6 +56,10 @@ export type DiscoverOptions = {
   gradYear?: number;
   /** Consider postings up to this many days old, for one search. The default is DISCOVER.maxAgeDays. */
   maxAgeDays?: number;
+  /** Countries to look harder in, as homeCountries() gives them. */
+  homes?: string[];
+  /** Two-letter codes of countries whose own listing is read as well as the worldwide one. */
+  listings?: string[];
 };
 
 export type DiscoverSummary = {
@@ -109,9 +114,62 @@ export function topReasons(decided: Decided[], n = 3): { reason: string; count: 
   return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, n);
 }
 
+/**
+ * The countries to look harder in: where the person may work, when none of them is the United States or Canada. The
+ * lists cover those two; for anyone else they hold next to nothing (in December 2026, 13 open postings in India).
+ */
+export function homeCountries(rights: Pick<Profile["workAuthorization"], "authorizedCountries">): string[] {
+  const mine = [...new Set(rights.authorizedCountries.map(normalizeCountry))].filter((c) => COUNTRIES[c]);
+  return mine.some((c) => c === "United States" || c === "Canada") ? [] : mine.slice(0, DISCOVER.home.maxCountries);
+}
+
+/** True for a posting that names one of the countries. */
+const inHomes = (job: Pick<Job, "locations">, homes: string[]): boolean => homes.length > 0 && postingCountries(job.locations).countries.some((c) => homes.includes(c));
+/** True when the link is on a board that takes a posting down once it is filled, so one still there is open. */
+const onOwnBoard = (job: Pick<Job, "ats">): boolean => job.ats === "greenhouse" || job.ats === "lever" || job.ats === "ashby";
+
+/** Why a posting is out by its title, when its location says no country: "Associate Engineer (Remote in the US)", placed only as "Remote". */
+export function titledElsewhere(job: Pick<Job, "title" | "locations" | "sponsorship">, rights: Profile["workAuthorization"]): string | null {
+  if (postingCountries(job.locations).countries.length) return null;
+  const named = countriesNamed(job.title);
+  return named.length ? workRightsReason({ sponsorship: job.sponsorship, locations: named }, rights) : null;
+}
+
+/** How old a posting may be. Close to home there are few, so one the company still shows on its own board counts for longer. */
+export function oldestFor(job: Job, homes: string[], asked?: number): number {
+  return asked ?? (onOwnBoard(job) && inHomes(job, homes) ? DISCOVER.home.maxAgeDays : DISCOVER.maxAgeDays);
+}
+
+/** Whether a board's posting is worth keeping: early-career by its title, or, close to home, by what it asks for. */
+export function worthKeeping(job: Job, gradYear: number | undefined, homes: string[]): boolean {
+  return isEarlyCareerTitle(job.title, gradYear) || (inHomes(job, homes) && isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears));
+}
+
+/**
+ * Keeps a search's list short: of the new matches, the best ones up to the limit, and no more than a few from one
+ * employer. The rest wait: their ratings are cached, so the next search weighs them again for nothing. Matches already
+ * in the queue stay and take up places of their own employer.
+ */
+export function keepBest(decided: Decided[], queued: ReadonlySet<string>, limit: number = DISCOVER.newPerSearch, each: number = DISCOVER.newPerCompany): number {
+  const from = new Map<string, number>();
+  const take = (d: Decided) => { const k = companyKey(d.job.company); from.set(k, (from.get(k) ?? 0) + 1); };
+  const matches = decided.filter((d) => d.fit?.decision === "apply");
+  for (const d of matches) if (queued.has(d.job.id)) take(d);
+  let taken = 0;
+  let left = 0;
+  for (const d of matches.filter((d) => !queued.has(d.job.id)).sort((a, b) => (b.fit?.score ?? 0) - (a.fit?.score ?? 0))) {
+    if (taken < limit && (from.get(companyKey(d.job.company)) ?? 0) < each) { take(d); taken++; continue; }
+    d.fit = { ...(d.fit as FitResult), decision: "below_threshold" };
+    d.reason = DISCOVER.laterReason;
+    left++;
+  }
+  return left;
+}
+
 export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
   const log = opts.log ?? (() => {});
   const jobs: Job[] = [];
+  const homes = opts.homes ?? [];
 
   const [simplify, readmes, jobsWithPay] = await Promise.all([
     fetchSimplify().catch((e) => {
@@ -119,7 +177,7 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
       return [] as Job[];
     }),
     fetchReadmeSources(),
-    fetchJobsWithPay().catch((e) => {
+    fetchJobsWithPay(opts.listings ?? homes.map((c) => COUNTRIES[c]!.code)).catch((e) => {
       log(`[sources] jobswithpay failed: ${String(e)}`);
       return [] as Job[];
     }),
@@ -142,7 +200,7 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
   }
 
   if (opts.boards !== false) {
-    const boards = boardsFromJobs(jobs);
+    const boards = boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...homes.flatMap((c) => COUNTRY_SEED_BOARDS[c] ?? [])]);
     log(`[sources] polling ${boards.length} company boards`);
     // Each board's postings are filtered the moment they arrive, so only the early-career ones stay in memory.
     // Holding every board's full list (descriptions and all) until the last one returned needed over 500 MB.
@@ -150,7 +208,7 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
       const all = await (b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company)
         : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company)
         : fetchAshbyBoard(b.slug, b.company));
-      return all.filter((j) => isEarlyCareerTitle(j.title, opts.gradYear));
+      return all.filter((j) => worthKeeping(j, opts.gradYear, homes));
     });
     let fromBoards = 0;
     results.forEach((r) => {
@@ -224,7 +282,11 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   const prevById = new Map(previous.entries.map((e) => [e.job.id, e]));
 
   const gradYear = profile.education[0]?.gradYear;
-  const all = await collectJobs({ ...opts, ...(gradYear !== undefined ? { gradYear } : {}) });
+  const homes = opts.homes ?? homeCountries(profile.workAuthorization);
+  // The worldwide listing opens with the United States; every other country the person may work in has its own.
+  const listings = [...new Set(profile.workAuthorization.authorizedCountries.map(countryCode))].filter((c) => c && c !== "US").slice(0, DISCOVER.home.maxCountries);
+  if (homes.length) log(`[discover] looking harder in ${homes.join(", ")}`);
+  const all = await collectJobs({ ...opts, homes, listings, ...(gradYear !== undefined ? { gradYear } : {}) });
   const learned = learnedWalledHosts();
   const us = usStatus(profile);
   const wants = wantsOf(profile);
@@ -238,7 +300,7 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   // An account board counts when the person has an account there or allowed one, even if today's limit of new accounts is used up.
   const withAccount = (url: string) => (capabilityFor(url)?.verdict ?? "no") !== "no";
   for (const job of all) {
-    const reason = avoidedCompany(job.company, wants) ?? workRightsReason(job, profile.workAuthorization) ?? preFilter(job, now, (url) => isWalled(url, learned), us, opts.maxAgeDays, withAccount) ?? levelRefusedByTitle(job.title, wants);
+    const reason = avoidedCompany(job.company, wants) ?? workRightsReason(job, profile.workAuthorization) ?? titledElsewhere(job, profile.workAuthorization) ?? preFilter(job, now, (url) => isWalled(url, learned), us, oldestFor(job, homes, opts.maxAgeDays), withAccount) ?? levelRefusedByTitle(job.title, wants);
     if (reason) decided.push({ job, fit: null, reason });
     else kept.push(job);
   }
@@ -247,14 +309,16 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   // Jobs with a terminal status from an earlier run are not re-rated.
   const toRate = kept.filter((j) => {
     const prev = prevById.get(j.id);
-    if (prev && NOT_RERATED.includes(prev.status) && prev.fit) {
+    // One an earlier search left for later is weighed again: its rating is cached.
+    if (prev && NOT_RERATED.includes(prev.status) && prev.fit && prev.statusReason !== DISCOVER.laterReason) {
       decided.push({ job: j, fit: prev.fit as FitResult, reason: null });
       return false;
     }
     return true;
   });
   // Over the cap, the most promising go to JEV now and the rest wait for a later search; ones rated before are free.
-  const cap = typeof opts.limit === "number" ? opts.limit : DISCOVER.maxRated;
+  const most = DISCOVER.maxRated || Infinity;
+  const cap = typeof opts.limit === "number" ? opts.limit : homes.length ? Math.min(most, DISCOVER.home.maxRated) : DISCOVER.maxRated;
   const { now: limited, later } = shortlist(toRate, wants, cap, now, (j) => Boolean(prevById.get(j.id)?.fit));
   for (const job of later) decided.push({ job, fit: null, reason: DISCOVER.laterReason });
   if (later.length) log(`[discover] rating the ${limited.length} most promising now; ${later.length} wait for a later search`);
@@ -270,6 +334,10 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   const rated = await mapLimit(limited, Math.max(1, limited.length), async (j, i) => {
     const job = await fetchSlot(() => describe(j)).catch(() => j);
     ready[i] = job;
+    // "Remote" and nothing else: the posting's own words may still say it is for one country.
+    const where = postingCountries(job.locations).countries.length ? null : countryOfPosting(job.description);
+    const elsewhere = where ? workRightsReason({ ...job, locations: [where] }, profile.workAuthorization) : null;
+    if (elsewhere) return elsewhere;
     const fit = await rateSlot(() => rateJob(jev, job, profile, now, ratings));
     done++;
     if (done % 25 === 0) log(`[discover] rated ${done}/${ready.length} (spend $${jev.usage.costUsd.toFixed(4)})`);
@@ -279,14 +347,19 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   let ratedCount = 0;
   rated.forEach((r, i) => {
     const job = ready[i] as Job;
-    if (r.ok) {
+    if (r.ok && typeof r.value === "string") decided.push({ job, fit: null, reason: r.value });
+    else if (r.ok) {
       ratedCount++;
-      decided.push({ job, fit: r.value, reason: null });
+      decided.push({ job, fit: r.value as FitResult, reason: null });
     } else {
       decided.push({ job, fit: null, reason: null, failed: `rating failed: ${String(r.error).slice(0, 120)}` });
     }
   });
 
+  // Only this fortnight's: one queued long ago and never looked at must not keep an employer's new posting out.
+  const lately = new Date(now.getTime() - DISCOVER.maxAgeDays * 86_400_000).toISOString();
+  const waiting = keepBest(decided, new Set(previous.entries.filter((e) => e.status === "queued" && e.discoveredAt > lately).map((e) => e.job.id)));
+  if (waiting) log(`[discover] kept the best matches; ${waiting} weaker ones wait for a later search`);
   const belowBar = promoteClosest(decided, previous.entries.some((e) => e.status === "queued"));
   if (belowBar) log(`[discover] nothing cleared the bar; queued the ${belowBar} closest`);
   const reasons = topReasons(decided);

@@ -40,14 +40,22 @@ export async function getText(url: string, opts: GetOptions = {}): Promise<strin
     }
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DISCOVER.fetchTimeoutMs);
-  try {
+  // Aborting is not enough: a response can stall so that neither fetch nor its body ever settles, and with nothing left
+  // to wait for Node ends the whole search without a word. The wait itself has to end.
+  let timer: NodeJS.Timeout | undefined;
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { controller.abort(); reject(new Error(`GET ${url} timed out`)); }, opts.timeoutMs ?? DISCOVER.fetchTimeoutMs);
+  });
+  const read = async () => {
     const res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json, text/html;q=0.9, */*;q=0.8", ...opts.headers },
       signal: controller.signal,
       redirect: "follow",
     });
-    const body = await res.text();
+    return { res, body: await res.text() };
+  };
+  try {
+    const { res, body } = await Promise.race([read(), tooLong]);
     if (!res.ok) throw new HttpError(`GET ${url} returned ${res.status}`, res.status, url);
     if (cacheFile) {
       mkdirSync(path.dirname(cacheFile), { recursive: true });

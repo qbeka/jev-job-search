@@ -140,6 +140,8 @@ export function placeMultiplier(job: Pick<Job, "locations">, tier: LocationTier,
     const named = postingCountries([p]).countries;
     return named.length ? named : isCountry(p) ? [normalizeCountry(p)] : [];
   }));
+  // A town outside North America that no country is known for: not the person's own country just because both are "abroad".
+  if (!jobCountries.length && wantedCountries.size && tier === "international") return w.relocate ? M.elsewhereWillMove : M.elsewhere;
   const northAmerican = (c: string) => c === "United States" || c === "Canada";
   if (jobCountries.length && wantedCountries.size && !(jobCountries.every(northAmerican) && [...wantedCountries].every(northAmerican))) {
     if (jobCountries.some((c) => wantedCountries.has(c))) return w.relocate ? M.sameCountryWillMove : M.sameCountry;

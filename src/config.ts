@@ -157,6 +157,16 @@ export const DISCOVER = {
    * so this caps what a search costs and how long it takes.
    */
   maxRated: envCount("JEV_MAX_RATED", 0, 0, 10_000),
+  /**
+   * For someone who may work in no country the lists cover well (not the United States or Canada): the boards of their
+   * own countries are polled too, plain titles that ask for at most `textMaxYears` years count as early-career, and a
+   * posting still open on the company's own board counts up to `maxAgeDays` old. One search sends JEV at most
+   * `maxRated` new postings for them, so reading more does not cost more; the rest wait for the next search.
+   */
+  home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 30, jobsWithPayPages: 3, maxCountries: 3 },
+  /** The most new matches one search adds, best first, and the most from one employer. Of matches ranked 40th or lower in a day, almost none were ever sent. */
+  newPerSearch: 25,
+  newPerCompany: 3,
   /** What a posting left for a later search says, so it is never mistaken for a reason it was turned down. */
   laterReason: "left for a later search",
   /** Fetch timeout for job pages and ATS APIs. */
