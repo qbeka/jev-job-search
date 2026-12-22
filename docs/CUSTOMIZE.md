@@ -62,7 +62,8 @@ npx jev apply --count 10 --submit --tailor --cover
   --tailor` writes one per job as it goes. `apply --cover` also writes a
   cover letter wherever a form has a box for one, and uploads it or pastes
   it. Set `coverLetter` to `"when_asked"` in your profile to make that the
-  default.
+  default. `"when_required"`
+  writes one only for a form that will not go without it.
 - The resume is built from your own bullets, reordered and cut for the
   posting, with the posting's keywords used where your profile has the same
   thing. The cover letter names one specific thing from the posting and ties

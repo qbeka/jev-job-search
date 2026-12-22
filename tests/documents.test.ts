@@ -4,7 +4,7 @@ import { ProfileSchema } from "../src/profile/schema.js";
 import { machineTells, plainResume, Tailored, resumeMarkdown, trimOnce, unsupportedClaims } from "../src/documents/tailor.js";
 import { coverHtml, escapeHtml, pdfPages, orderParts, resumeHtml, resumeView, skillGroups } from "../src/documents/render.js";
 import { renderTemplate } from "../src/documents/template.js";
-import { fileBoxWants } from "../src/forms/mapForm.js";
+import { fileBoxWants, wantsLetter } from "../src/forms/mapForm.js";
 
 const profile = ProfileSchema.parse(JSON.parse(readFileSync(new URL("../data/profile.example.json", import.meta.url), "utf8")));
 const first = profile.experience[0]!;
@@ -110,6 +110,15 @@ describe("a cover letter box", () => {
     expect(fileBoxWants(box("Cover Letter (Attach)"))).toBe("cover");
     expect(fileBoxWants(box("Resume/CV"))).toBe("resume");
     expect(fileBoxWants(box("Portfolio"))).toBe("other");
+  });
+  it("gets a letter only as the person asked for one", () => {
+    const box = (required: boolean, label = "Cover Letter") => [{ label, name: "", hint: "", required }];
+    const none = { resume: false, cover: false };
+    expect(wantsLetter(box(true), none)).toBe(false);
+    expect(wantsLetter(box(true), { ...none, coverIfRequired: true })).toBe(true);
+    expect(wantsLetter(box(false), { ...none, coverIfRequired: true })).toBe(false);
+    expect(wantsLetter(box(false), { ...none, cover: true })).toBe(true);
+    expect(wantsLetter(box(true, "Portfolio"), { ...none, cover: true })).toBe(false);
   });
 });
 

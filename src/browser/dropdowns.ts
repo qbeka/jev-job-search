@@ -5,6 +5,7 @@
  */
 import { BROWSER, FORM } from "../config.js";
 import type { DumpedField } from "../forms/fields.js";
+import { asksRegion } from "../forms/region.js";
 import { sleep, type Page } from "./cdp.js";
 import { inFront, norm, shownValues, trace, type Point } from "./session.js";
 import { CHOICE_PATH, showsValue } from "../util/dates.js";
@@ -148,7 +149,8 @@ export async function readDropdownOptions(page: Page, fields: DumpedField[]): Pr
       .filter((f) => f.kind === "combobox" && f.options.length === 0)
       .map(async (f) => {
         const opts = await readOptions(page, f.selector);
-        if (opts.length > 0 && opts.length <= FORM.maxOptionsForJev) f.options = opts.map((o) => ({ value: o, label: o }));
+        // Whether a list of states and provinces has a place for someone living elsewhere shows only in the whole list.
+        if (opts.length > 0 && (opts.length <= FORM.maxOptionsForJev || asksRegion(f.label))) f.options = opts.map((o) => ({ value: o, label: o }));
       }),
   );
 }

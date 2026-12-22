@@ -73,6 +73,13 @@ export function shapedForBox(value: string, boxText: string): string {
   return format.replace(/yyyy/, String(d.year)).replace(/mm/, String(d.month).padStart(2, "0")).replace(/dd/, String(d.day).padStart(2, "0"));
 }
 
+/** The wanted day written as MM/DD/YYYY, when a box that writes days that way shows another day than the one it was given. Null otherwise. */
+export function dayOff(want: string, shown: string): string | null {
+  const d = toYmd(want);
+  if (!d || !/^\d{2}\/\d{2}\/\d{4}$/.test(shown.trim()) || showsDate(shown, d)) return null;
+  return shapedForBox(want, "mm/dd/yyyy");
+}
+
 /** A choice inside a list under a heading is written "Heading > Choice". */
 export const CHOICE_PATH = /\s+>\s+/;
 
