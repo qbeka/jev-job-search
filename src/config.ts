@@ -173,6 +173,8 @@ export const DISCOVER = {
   laterReason: "left for a later search",
   /** Fetch timeout for job pages and ATS APIs. */
   fetchTimeoutMs: 15_000,
+  /** A job page slower than this is left for a later search the first time, so one slow site never holds up the rest. */
+  pageWaitMs: 5_000,
   /** How many jobs to surface in the queue per run. */
   queueSize: 150,
   /**

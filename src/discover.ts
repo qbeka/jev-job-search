@@ -35,7 +35,7 @@ import { fetchReadmeSources } from "./sources/githubReadme.js";
 import { fetchSimplify } from "./sources/simplify.js";
 import { fetchJobsWithPay } from "./sources/jobswithpay.js";
 import { importSheet } from "./sources/sheetImport.js";
-import { limiter, mapLimit } from "./util/http.js";
+import { limiter, mapLimit, withinMs } from "./util/http.js";
 
 // Includes the titles employers in India use: SDE-1, Software Engineer - I, Engineer Trainee, Fresher, MTS 1.
 export const EARLY_CAREER_TITLE = /\b(intern|internship|co-?op|new grad|new graduate|early career|early-career|entry[- ]level|junior|graduate|university|student|campus|associate software|associate engineer|trainee|fresher|freshers|sde\s*[-\u2013]?\s*(?:i|1)\b|(?:software |development )?engineer\s*[-\u2013]?\s*(?:i|1)\b|swe\s*[-\u2013]?\s*(?:i|1)\b|member of technical staff\s*[-\u2013]?\s*(?:i|1)\b|mts\s*[-\u2013]?\s*(?:i|1)\b)\b/i;
@@ -340,7 +340,16 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   const rateSlot = limiter(DISCOVER.rateConcurrency);
   const ready: Job[] = [...limited];
   const rated = await mapLimit(limited, Math.max(1, limited.length), async (j, i) => {
-    const job = await fetchSlot(() => describe(j)).catch(() => j);
+    // A page that is slow the first time waits for a later search. The second time it gets as long as it needs.
+    const waited = prevById.get(j.id)?.statusReason === DISCOVER.laterReason;
+    let slow = false;
+    const job = await fetchSlot(async () => {
+      const from = Date.now();
+      const d = await (waited ? describe(j) : withinMs(DISCOVER.pageWaitMs, () => describe(j)));
+      slow = !waited && !d.description && Date.now() - from >= DISCOVER.pageWaitMs;
+      return d;
+    }).catch(() => j);
+    if (slow) return DISCOVER.laterReason;
     ready[i] = job;
     // "Remote" and nothing else: the posting's own words may still say it is for one country.
     const where = postingCountries(job.locations).countries.length ? null : countryOfPosting(job.description);
