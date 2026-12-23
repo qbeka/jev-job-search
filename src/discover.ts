@@ -22,7 +22,7 @@ const NOT_RERATED: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s 
 const CARRIED_OVER: readonly QueueStatus[] = KEPT_ON_REDISCOVERY.filter((s) => s !== "skipped" && s !== "failed");
 import { rateJob, type FitResult } from "./jobs/rate.js";
 import { avoidedCompany, companyKey, levelRefusedByTitle, wantsOf } from "./jobs/wants.js";
-import { isEarlyByText } from "./jobs/early.js";
+import { isEarlyByText, saysNoYears } from "./jobs/early.js";
 import { shortlist } from "./jobs/shortlist.js";
 import { COUNTRIES, countryCode, countriesNamed, countryOfPosting, normalizeCountry, postingCountries, workRightsReason } from "./jobs/countries.js";
 import { loadRows, saveRows, upsertEntries } from "./log/csv.js";
@@ -140,7 +140,7 @@ export function oldestFor(job: Job, homes: string[], asked?: number): number {
 
 /** Whether a board's posting is worth keeping: early-career by its title, or, close to home, by what it asks for. */
 export function worthKeeping(job: Job, gradYear: number | undefined, homes: string[]): boolean {
-  return isEarlyCareerTitle(job.title, gradYear) || (inHomes(job, homes) && isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears));
+  return isEarlyCareerTitle(job.title, gradYear) || (inHomes(job, homes) && (isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears) || saysNoYears(job.title, job.description)));
 }
 
 /**
@@ -219,7 +219,9 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
 
 /** True for a posting that some search could keep, whoever it is for: worthKeeping with every graduation year and every country. */
 export const worthKeepingForSomeone = (job: Job): boolean =>
-  isEarlyCareerTitle(job.title) || /\b20[2-3]\d\b/.test(job.title) || isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears);
+  isEarlyCareerTitle(job.title) || /\b20[2-3]\d\b/.test(job.title) || isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears) ||
+  // Only close to home, and home is never the United States or Canada: left out there, so the copy stays small.
+  (postingCountries(job.locations).countries.some((c) => c !== "United States" && c !== "Canada") && saysNoYears(job.title, job.description));
 
 /** Reads every board any search could read, once, for JEV_BOARDS_FILE. */
 export async function readBoardsAhead(): Promise<BoardSnapshot> {
