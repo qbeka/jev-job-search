@@ -2,7 +2,7 @@
 name: daily
 description: The daily run, which sends a few applications a day with nobody watching, inside the user's standing policy. Use when the user says /daily, with or without a subcommand (setup, dry, run, schedule, stop), "run it every day", "automate this", "schedule it", or asks about the daily limits or data/policy.json.
 argument-hint: "[setup | dry [n] | run | schedule [HH:MM] | pause | stop]"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 

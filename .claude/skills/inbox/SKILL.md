@@ -2,7 +2,7 @@
 name: inbox
 description: Check the user's connected Gmail for replies to applications they sent (received, rejected, an assessment, an interview, an offer) and put them on the record. Use when the user says /inbox, "did anyone reply", "check my email for responses", or "any interviews".
 argument-hint: "[days]"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 

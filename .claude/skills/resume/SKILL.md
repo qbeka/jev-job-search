@@ -2,7 +2,7 @@
 name: resume
 description: Pick up the forms that wait for the user and settle the ones that were clicked but not confirmed. Use when the user says /resume, "I typed the code", "I passed the check", "I signed in", or after a run that said forms are waiting.
 argument-hint: "[job id ...]"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 

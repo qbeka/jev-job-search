@@ -1,7 +1,7 @@
 ---
 name: outreach
 description: Find up to 3 people worth contacting about a queued job, from public pages, and write a short message to copy for each. Use when the user says /outreach, "who should I message about this job", "write a DM for this role", or wants to reach a hiring manager or recruiter directly. Nothing is sent.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 

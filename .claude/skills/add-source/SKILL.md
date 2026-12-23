@@ -1,7 +1,7 @@
 ---
 name: add-source
 description: Add a job board or a public job list as a source the tool reads. Use when the user says /add-source, "add this job board", "read jobs from this site", or names a list or a company board that /discover does not cover yet. Inspects the site, writes the source in the shape of the shipped ones, tests it offline on a captured sample, runs one live query through the new source alone, and only then registers it.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 
@@ -25,7 +25,7 @@ cache time, and a test on a captured fixture that holds no personal data.
 3. **Write the source** in `src/sources/<name>.ts`, in the shape of the
    closest shipped one, with a zod schema for the payload, `fetch` from
    `src/util/http.ts` (it caches and paces), and `jobId(url)` for ids. A
-   company board that is one of the three ATSes is not a new source: add it
+   company board on Greenhouse, Lever or Ashby is not a new source: add it
    to `SEED_BOARDS` in `src/sources/companies.ts` instead.
 4. **Capture a fixture**: save a real response, scrubbed of anything
    personal, under `tests/fixtures/`, and write a test in `tests/` that

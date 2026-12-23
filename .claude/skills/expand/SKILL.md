@@ -1,7 +1,7 @@
 ---
 name: expand
 description: Enrich the user's profile from the public sources they already link to (GitHub repositories, a portfolio site, published projects). Use when the user says /expand, "add my GitHub projects to my profile", or after /setup when the profile is thin. Proposes each discovered fact with its source; nothing is added without the user's yes.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 

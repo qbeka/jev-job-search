@@ -2,7 +2,7 @@
 name: accounts
 description: Let the tool apply on job boards that want an account (Workday today). Use when the user says /accounts or /account, with or without a subcommand (signin, password, browser, add, setup, clear, off, on, forget, gmail), "Workday", "sign in for me", "why are Workday jobs skipped", or asks about verification emails.
 argument-hint: "[signin <employer> | password <employer> | browser <employer> | add workday | setup <employer> | clear | off | on | forget <employer or all> | gmail [file]]"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 

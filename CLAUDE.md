@@ -58,12 +58,15 @@ doctor` says what is in place and what to do next.
   allows, only for an account in `data/accounts.json` or one the person's
   standing rule lets the tool make. Each account has its own password:
   made at random for a new account, or typed by the person for one they
-  had. With none stored the tool uses only a session the person started,
+  had. Only a rule with `newPassword: "stored"` uses the one password the
+  person chose for that board, for a host that cannot keep a made one.
+  With none stored the tool uses only a session the person started,
   or, for an employer where the person said so (`accounts browser`),
   presses Sign In once the tool's own Chrome has filled in the password
   they saved in it: nothing is typed and the box is never read.
-  A rehearsal makes no account and asks for no verification email;
-  `accounts setup` is the one command that does. A sign-in that was refused, or did not
+  A rehearsal makes no account and asks for no verification email unless
+  the person's rule says `inRehearsal`; otherwise `accounts setup` is the
+  one command that does. A sign-in that was refused, or did not
   go through, is never retried and never leads to a new account: the
   account is paused until the person lifts it. An account is written down
   as made only once the board shows it exists. Account terms are ticked only when the
@@ -83,7 +86,9 @@ doctor` says what is in place and what to do next.
 - **Secrets live in the system's secret store and travel as `Secret`.**
   Passwords and the Gmail tokens are in the macOS Keychain, the Linux
   keyring (`secret-tool`) or Windows Credential Manager
-  (`src/accounts/secrets.ts`), never in a file, never in a command's
+  (`src/accounts/secrets.ts`). A host that keeps them itself hands them
+  over in environment variables instead (`passwordEnv`,
+  `JEV_GMAIL_ACCESS_TOKEN`). They are never in a file, never in a command's
   arguments, never in a prompt to Claude or JEV, a report, a plan, a trace or
   a record. A value goes into the store on standard input, and the scripts
   that reach the store are fixed text: names come from the environment,

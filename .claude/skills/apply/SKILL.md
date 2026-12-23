@@ -1,15 +1,15 @@
 ---
 name: apply
 description: Apply to the queued jobs. Use when the user says /apply, "start applying", "run the applier", or asks to fill or submit applications from the queue. Fills each form in the runner's own Chrome window with JEV, page by page, hands what is left to Claude and verifies it. Ready forms stay open for the user; a form is sent only when the user asked for that.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 
 # /apply: the application loop
 
 The CLI does the whole loop. JEV maps every field, the runner fills the form
-in its own Chrome window, a headless Claude Code call (Sonnet 5.5, high
-effort) answers what JEV left open, a form with several pages is walked with
+in its own Chrome window, a headless writer call (`WRITER` in
+`src/config.ts`) answers what JEV left open, a form with several pages is walked with
 its own Next button, and every value is read back from the page before
 anything is sent. Your job is to run it, read what it reports, and tell the
 user what was left for them.
