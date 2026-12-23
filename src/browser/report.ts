@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { writeAtomic } from "../util/store.js";
-import { showsPicked, showsValue } from "../util/dates.js";
+import { sameText, showsPicked, showsValue } from "../util/dates.js";
 import path from "node:path";
 import { FORM, PATHS } from "../config.js";
 import type { FieldsDump, FillPlan } from "../forms/fields.js";
@@ -14,7 +14,7 @@ import type { ControlState } from "./session.js";
 import type { WaitingFor } from "../jobs/queue.js";
 
 /** picked: the option a dropdown took for the value, in the list's own words ("Canada +1" for "+1"). It is what the box is then expected to show. */
-export type Fill = { selector: string; kind: string; value: string; picked?: string | undefined; /** Other wordings of the same value, tried in order on a list that does not have the first. */ alternates?: string[] | undefined };
+export type Fill = { selector: string; kind: string; value: string; picked?: string | undefined; /** Other wordings of the same value, tried in order on a list that does not have the first. */ alternates?: string[] | undefined; /** The person's own answer for this posting: it is written again unless the box shows exactly it. */ own?: boolean | undefined };
 export type FieldReport = { label: string; required: boolean; action: string; shown: string; note: string | null };
 export type TakeHome = { text: string; url: string };
 /** A required question still open, as a person can be asked it: its own words, and what it lets them choose. */
@@ -34,7 +34,10 @@ export type FillReport = {
   fields: FieldReport[];
   drafts: FillPlan["drafts"];
   reviews: FillPlan["reviews"];
-  failed: { selector: string; label: string; why: string }[];
+  /** own: about an answer the person gave for this posting. "refused" cannot go in as given; "unset" did not land on the page. No writer is asked about either. */
+  failed: { selector: string; label: string; why: string; own?: "refused" | "unset" | undefined }[];
+  /** The questions of the person's own answers met on this page and the ones before it. */
+  answered?: string[] | undefined;
   /** Optional fields the tool wanted to answer, could not, and left empty. They do not hold the form. */
   leftBlank: { selector: string; label: string; why: string }[];
   missingRequired: string[];
@@ -164,8 +167,11 @@ export const emptyRequired = (d: FieldsDump, plan: FillPlan, shown: string[], st
  * (showsValue); a choice by the option that was picked; a checkbox by whether it is ticked.
  * Anything else only has to show something.
  */
-export function showsPlanned(f: { kind: string; value: string | null; optionLabel?: string | null }, shown: string): boolean {
+export function showsPlanned(f: { kind: string; value: string | null; optionLabel?: string | null; own?: string | boolean | undefined }, shown: string): boolean {
   const value = f.value ?? "";
+  // The person's own answer has to be what the box says, not something that merely holds it.
+  if (f.own && ["text", "email", "tel", "url", "number", "textarea", "date"].includes(f.kind)) return sameText(value, shown);
+  if (f.own && f.optionLabel && (f.kind === "radio" || f.kind === "select")) return sameText(f.optionLabel, shown);
   const n = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
   if (f.kind === "checkbox") return /^(true|yes|1|on|checked)$/i.test(value) ? !!shown : !shown;
   if (f.kind === "radio" || f.kind === "select") {
@@ -222,6 +228,9 @@ export function fieldsBlamed(planned: Pick<FillPlan["fields"][number], "selector
 
 type Open = Pick<FillReport, "state" | "drafts" | "reviews" | "failed" | "missingRequired">;
 
+/** A box the person said no to: it is meant to show nothing. */
+export const meantEmpty = (f: Pick<FillPlan["fields"][number], "kind" | "action" | "value">): boolean => f.kind === "checkbox" && f.action === "fill" && f.value === "false";
+
 /** Nothing is left open on this page: every wanted value is on it and no required field is empty. */
 export const isClean = (r: Open) => r.state === "filled" && !r.drafts.length && !r.reviews.length && !r.failed.length && !r.missingRequired.length;
 
@@ -258,8 +267,8 @@ export function splitFailures(plan: Pick<FillPlan, "fields">, failed: Failure[],
     const i = plan.fields.findIndex((p) => p.selector === given.selector);
     const field = plan.fields[i];
     // A pay box that refuses words wants a number, and the profile gives none: say so instead of "did not land".
-    const f = field && /salary|compensation|pay\b/i.test(field.label) && /did not keep|not confirmed/.test(given.why) ? { ...given, why: "the pay box takes only a number, and your profile gives no pay figure" } : given;
-    const harmless = !!field && !field.required && !shown[i] && field.action !== "upload" && field.kind !== "file" && !/refused/.test(f.why);
+    const f = field && !field.own && /salary|compensation|pay\b/i.test(field.label) && /did not keep|not confirmed/.test(given.why) ? { ...given, why: "the pay box takes only a number, and your profile gives no pay figure" } : given;
+    const harmless = !!field && !field.own && !field.required && !shown[i] && field.action !== "upload" && field.kind !== "file" && !/refused/.test(f.why);
     (harmless ? leftBlank : holds).push(f);
   }
   // One or two optional boxes that would not take a value are a quirk of the form. Many are a fill that went wrong.

@@ -463,7 +463,7 @@ export function isSlotChoice(f: DumpedField): boolean {
 }
 
 /** Typing a name to sign an agreement is the candidate's act, not the tool's. An NDA is theirs to read first, whatever the box looks like. */
-const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
+export const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
 
 /** The two words lists use for one answer. */
 const SAME_GENDER: Record<string, string[]> = { man: ["Male"], male: ["Man"], woman: ["Female"], female: ["Woman"] };

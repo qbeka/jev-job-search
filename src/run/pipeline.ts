@@ -31,8 +31,6 @@ import { printFill } from "./print.js";
 export type RunOptions = { submit: boolean; dry: boolean; fresh: boolean; quiet: boolean; fillOnly?: boolean; /** The person named these jobs and is there: a sign-in only they can do is waited for. */ waitAtSignIn?: boolean; /** The person is at the form: whatever is not sent stays open for them. */ keepOpen?: boolean };
 
 const asJob = (e: QueueEntry) => e.job as unknown as Job;
-/** The profile as this one job sees it: with the answers the person gave for this job's own questions. */
-const forJob = (profile: Profile, e: QueueEntry | null): Profile => (e?.answers?.length ? { ...profile, answers: [...profile.answers, ...e.answers] } : profile);
 const hostOf = (url: string) => {
   try {
     return new URL(url).hostname;
@@ -160,7 +158,7 @@ export const endIfAbandoned = () => {
 async function fillOnce(jev: JevClient, profile: Profile, e: QueueEntry, dry = false): Promise<FillReport> {
   const attempt = new AbortController();
   let timer: NodeJS.Timeout | undefined;
-  const filling = fillJob(jev, forJob(profile, e), asJob(e), { signal: attempt.signal, dry });
+  const filling = fillJob(jev, profile, asJob(e), { signal: attempt.signal, dry, own: e.answers });
   filling.catch(() => undefined);
   try {
     // A form behind a sign-in gets longer: the sign-in and its verification email take their own time.
@@ -216,13 +214,13 @@ export async function waitedAtSignIn(e: QueueEntry, r: FillReport, o: { waitMs?:
   return false;
 }
 
-/** A form whose values did not land on its first page is worth one more go: a page that loaded badly is often fine the second time. */
-const worthAnotherGo = (r: FillReport) => r.state === "filled" && r.page === 1 && !r.stuck && r.failed.length > 0;
+/** A form whose values did not land on its first page is worth one more go: a page that loaded badly is often fine the second time. An answer the form cannot take is refused the same way again. */
+const worthAnotherGo = (r: FillReport) => r.state === "filled" && r.page === 1 && !r.stuck && r.failed.length > 0 && !r.failed.some((f) => f.own === "refused");
 
 /** Settles what JEV left open on the page a job's tab shows: from the answer memory, or by Claude. A writer error leaves the form as it was. */
 export async function resolvePage(jev: JevClient, profile: Profile, entry: QueueEntry | null, r: FillReport, fresh: boolean): Promise<FillReport> {
   try {
-    return await resolveJob(forJob(profile, entry), entry, r.jobId, { jev, fresh });
+    return await resolveJob(profile, entry, r.jobId, { jev, fresh });
   } catch (err) {
     return { ...r, ready: false, reason: `writer: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -491,7 +489,8 @@ export async function noteApplied(ids: string[]): Promise<void> {
 
 /** True when a page still has boxes that did not take their value, and they are not the same ones, for the same reasons, as a round before. */
 export function askAgain(r: FillReport, seen: Set<string>): boolean {
-  if (r.state !== "filled" || r.stuck || !r.failed.length || r.resolution?.verdict === "skip") return false;
+  // The person's own answers are never handed to the writer, so asking it again about them changes nothing.
+  if (r.state !== "filled" || r.stuck || r.failed.every((f) => f.own) || r.resolution?.verdict === "skip") return false;
   const now = r.failed.map((f) => `${f.selector}|${f.why}`).sort().join("\n");
   if (seen.has(now)) return false;
   seen.add(now);
@@ -513,7 +512,7 @@ async function walk(jev: JevClient, profile: Profile, e: QueueEntry, first: Fill
       r = await resolvePage(jev, profile, e, r, true);
     }
     if (!shouldAdvance(r)) return r;
-    r = await nextPage(jev, forJob(profile, e), asJob(e), { dry: o.dry, submit: o.submit });
+    r = await nextPage(jev, profile, asJob(e), { dry: o.dry, submit: o.submit, own: e.answers });
   }
 }
 
@@ -567,7 +566,7 @@ export async function carryOn(jev: JevClient, id: string, o: { submit: boolean; 
   const profile = loadProfile();
   record(id, "in_progress", null);
   const run: RunOptions = { submit: o.submit, dry: false, fresh: false, quiet: o.quiet, keepOpen: true };
-  const r = await walk(jev, profile, e, await continueJob(jev, forJob(profile, e), asJob(e)), run);
+  const r = await walk(jev, profile, e, await continueJob(jev, profile, asJob(e), e.answers), run);
   if (r.sent) {
     recordApplied(id);
     return now(true, r);

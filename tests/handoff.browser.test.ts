@@ -1,11 +1,11 @@
 /**
- * Two things a person at a form depends on, in a real Chrome against made-up pages. An agreement box
+ * What a person at a form depends on, in a real Chrome against made-up pages. An agreement box
  * that stays disabled until its text is scrolled to the end is read like any other question. And a
- * form that comes back from the person keeps all they did, with only the rest filled in. Skipped
- * where Chrome is not installed.
+ * form that comes back from the person keeps all they did, with only the rest filled in. And an answer
+ * they gave for one posting is what its form holds. Skipped where Chrome is not installed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createServer as netServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,10 +17,16 @@ import type { FieldsDump, FillPlan } from "../src/forms/fields.js";
 import type { FillReport } from "../src/browser/report.js";
 import type { JevClient } from "../src/jev/client.js";
 import type { Job } from "../src/jobs/normalize.js";
-import type { Profile } from "../src/profile/schema.js";
+import { ProfileSchema, type Profile } from "../src/profile/schema.js";
 import { dropProfile } from "./dropProfile.js";
 
-const held = vi.hoisted(() => ({ page: null as unknown, report: null as unknown, plan: null as unknown, asked: [] as string[] }));
+const held = vi.hoisted(() => ({ page: null as unknown, report: null as unknown, plan: null as unknown, asked: [] as string[], drafts: [] as string[], written: [] as string[] }));
+// The writer and the memory, each with an answer of its own to everything it is asked.
+vi.mock("../src/answers/resolve.js", async (load) => ({
+  ...(await load<typeof import("../src/answers/resolve.js")>()),
+  resolveOpenFields: async (_p: unknown, _e: unknown, _f: unknown, open: { label: string; selector: string }[]) => (held.written.push(...open.map((f) => f.label)), { verdict: "ready", reason: "", answers: open.map((f) => ({ selector: f.selector, value: "from the writer", reusable: false })) }),
+}));
+vi.mock("../src/answers/memory.js", async (load) => ({ ...(await load<typeof import("../src/answers/memory.js")>()), saveMemory: () => undefined, recallExact: (_m: unknown, _fp: string, _c: string, open: { label: string; selector: string }[]) => new Map(open.filter((f) => /^City/.test(f.label)).map((f) => [f.selector, { value: "from the memory", reusable: true, source: "same question", from: "Other" }])) }));
 vi.mock("../src/browser/session.js", async (load) => ({ ...(await load<typeof import("../src/browser/session.js")>()), pageFor: async () => held.page }));
 vi.mock("../src/browser/report.js", async (load) => ({
   ...(await load<typeof import("../src/browser/report.js")>()),
@@ -37,11 +43,12 @@ vi.mock("../src/forms/mapForm.js", async (load) => ({
   ...(await load<typeof import("../src/forms/mapForm.js")>()),
   mapForm: async (_jev: unknown, _profile: unknown, job: { id: string }, d: FieldsDump): Promise<FillPlan> => {
     held.asked.push(...d.fields.map((f) => f.label));
-    const fields = d.fields.map((f) => ({ id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "fill", key: "x", value: f.kind === "checkbox" ? "true" : "from the tool", optionLabel: null, confidence: 1, note: null }));
-    return { jobId: job.id, url: d.url, fields, fills: fields, drafts: [], reviews: [], uploads: [], submitSelectors: d.submitSelectors, jevCostUsd: 0 } as unknown as FillPlan;
+    const fields = d.fields.map((f) => ({ id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: held.drafts.some((l) => f.label.startsWith(l)) ? "draft" : "fill", key: "x", value: f.kind === "checkbox" ? "true" : "from the tool", optionLabel: null, confidence: 1, note: null }));
+    const drafts = fields.filter((f) => f.action === "draft").map((f) => ({ ...f, hint: "", maxLength: null, intent: "why" }));
+    return { jobId: job.id, url: d.url, fields, fills: fields.filter((f) => f.action === "fill"), drafts, reviews: [], uploads: [], submitSelectors: d.submitSelectors, jevCostUsd: 0 } as unknown as FillPlan;
   },
 }));
-const { continueJob, keptByPerson } = await import("../src/browser/formRunner.js");
+const { continueJob, keptByPerson, resolveJob } = await import("../src/browser/formRunner.js");
 const { blockedReport } = await import("../src/browser/report.js");
 const { fillDropdown } = await import("../src/browser/dropdowns.js");
 const { dump, install, READ_THROUGH_EXPR } = await import("../src/browser/session.js");
@@ -176,5 +183,37 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("a form between the person and 
     const last = await continueJob({} as JevClient, { phone: {}, address: {}, answers: [], education: [] } as unknown as Profile, { id: "j1", company: "Acme", title: "Intern", ats: "other", url: first.url } as unknown as Job);
     expect(held.asked).toEqual([]);
     expect(last).toMatchObject({ state: "filled", ready: true, page: 1 });
+  }, 60_000);
+
+  it("puts the person's own answers on the form above the mapper, the memory and the writer", async () => {
+    const profile = ProfileSchema.parse(JSON.parse(readFileSync(new URL("../data/profile.example.json", import.meta.url), "utf8")));
+    const job = { id: "j3", company: "Acme", title: "Intern", ats: "other", url: `${origin}/form`, locations: [] } as unknown as Job;
+    const fill = async (answers: { question: string; answer: string }[]) => {
+      held.report = blockedReport({ id: "j3", company: "Acme", title: "Intern", ats: "other", url: job.url }, "not read before");
+      held.written = [];
+      held.drafts = ["City", "Why us"];
+      const fresh = await open("/form");
+      held.page = fresh;
+      held.plan = { dump: await dump(fresh), plan: { fields: [] } };
+      await continueJob({} as JevClient, profile, job, answers);
+      const at = async () => Page.attach(((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[]).find((t) => t.url === job.url) as Target);
+      held.page = await at();
+      const r = await resolveJob(profile, { job, answers } as never, "j3");
+      const page = await at();
+      const shown = await page.evaluate("(() => { const f = document.forms[0]; return [f.first.value, f.pref.value, f.city.value, f.why.value, f.texts.checked, f.terms.checked]; })()");
+      await fetch(`http://127.0.0.1:${port}/json/close/${((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[]).find((t) => t.url === job.url)?.id}`);
+      return { r, shown };
+    };
+    for (const t of ((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[]).filter((x) => x.url === job.url)) await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`);
+
+    const before = await fill([]);
+    expect(before.shown).toEqual(["from the tool", "from the tool", "from the memory", "from the writer", true, true]);
+    const after = await fill([{ question: "city *", answer: "Montreal" }, { question: "Why us", answer: "I use it daily" }, { question: "Send me text messages", answer: "No" }]);
+    expect(after.shown).toEqual(["from the tool", "from the tool", "Montreal", "I use it daily", false, true]);
+    expect(after.r).toMatchObject({ ready: true, reason: null });
+    expect(held.written).toEqual([]);
+    const gone = await fill([{ question: "Send me text messages", answer: "Sometimes" }, { question: "Shoe size", answer: "9" }]);
+    expect(gone.r).toMatchObject({ ready: false, reason: 'Your answer to "Send me text messages" could not go on the form: it is a box to tick, so the answer is yes or no. Your answer to "Shoe size" could not go on the form: the form no longer asks this.' });
+    expect(gone.shown).toEqual(["from the tool", "from the tool", "from the memory", "from the writer", false, true]);
   }, 60_000);
 });

@@ -73,6 +73,24 @@ export function shapedForBox(value: string, boxText: string): string {
   return format.replace(/yyyy/, String(d.year)).replace(/mm/, String(d.month).padStart(2, "0")).replace(/dd/, String(d.day).padStart(2, "0"));
 }
 
+/**
+ * True when two texts say the same, whatever the box did to the spacing, the brackets of a phone or the shape
+ * of a date. Stricter than `showsValue`: a box that still holds a longer, older answer is not this one.
+ */
+export function sameText(want: string, shown: string): boolean {
+  const bare = (x: string) => x.normalize("NFKC").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\s+/g, " ").trim();
+  const tight = (x: string) => bare(x).replace(/[\s().,;:\/\u2018\u2019\u201c\u201d'"-]+/g, "");
+  if (!bare(shown)) return !bare(want);
+  if (bare(want) === bare(shown) || (!!tight(want) && tight(want) === tight(shown) && !/^-?[\d.,]+$/.test(bare(want)))) return true;
+  // A phone number, with the brackets or the country code the box adds.
+  const digits = (x: string) => (/^[\d\s()+-]+$/.test(x.trim()) ? x.replace(/\D/g, "") : "");
+  if (digits(want).length >= 7 && digits(shown).endsWith(digits(want))) return true;
+  const number = (x: string) => (/^-?[\d,]+(\.\d+)?$/.test(bare(x)) ? Number(bare(x).replace(/,/g, "")) : null);
+  if (number(want) !== null && number(want) === number(shown)) return true;
+  const d = toYmd(want);
+  return !!d && showsDate(shown, d);
+}
+
 /** The wanted day written as MM/DD/YYYY, when a box that writes days that way shows another day than the one it was given. Null otherwise. */
 export function dayOff(want: string, shown: string): string | null {
   const d = toYmd(want);

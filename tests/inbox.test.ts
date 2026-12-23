@@ -232,6 +232,16 @@ describe("answering a form's open question in the dashboard", () => {
     expect(loadQueue(files.queue).entries[0]?.status).toBe("needs_review");
   });
 
+  it("asks again for an answer of theirs the form could not take, and says why", () => {
+    const [id = ""] = seed([job("Acme", "Backend Intern", { status: "needs_review", answers: [{ question: "Office", answer: "Paris" }] })]);
+    const failed = [{ selector: "#o", label: "Office", why: '"Paris" is not one of its choices', own: "refused" }, { selector: "form", label: "Shoe size", why: "the form no longer asks this", own: "refused" }];
+    const report = (() => ({ reviews: [], drafts: [], failed, asks: [{ question: "Office", kind: "select", options: ["Toronto", "Montreal"] }] })) as never;
+    expect(buildNeeds(loadQueue(files.queue).entries, { report }).questions[0]?.items).toMatchObject([{ question: "Office", options: ["Toronto", "Montreal"], note: '"Paris" is not one of its choices' }]);
+    expect(() => saveAnswers(id, [{ question: "Shoe size", answer: "9", remember: false }], { ...files, report })).toThrow(Stale);
+    saveAnswers(id, [{ question: "Office", answer: "Montreal", remember: false }], { ...files, report });
+    expect(loadQueue(files.queue).entries[0]).toMatchObject({ status: "queued", answers: [{ question: "Office", answer: "Montreal" }] });
+  });
+
   it("lists the questions of a job that was set aside, from its last report", () => {
     const e = job("Acme", "Backend Intern", { status: "needs_review", statusReason: "empty: Which team?" });
     const waiting = job("Globex", "Intern", { status: "awaiting_user_action", waitingFor: "human_code", statusReason: "the board emailed you a code" });
