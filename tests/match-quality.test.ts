@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DISCOVER } from "../src/config.js";
 import { homeCountries, keepBest, oldestFor, titledElsewhere, worthKeeping, type Decided } from "../src/discover.js";
-import { isEarlyByText, isSeniorTitle, yearsAsked } from "../src/jobs/early.js";
+import { workRightsReason } from "../src/jobs/countries.js";
+import { isEarlyByText, isSeniorTitle, saysNoYears, yearsAsked } from "../src/jobs/early.js";
 import { preFilter } from "../src/jobs/hardFilters.js";
 import type { Job } from "../src/jobs/normalize.js";
 import type { FitResult } from "../src/jobs/rate.js";
@@ -34,6 +35,9 @@ describe("reading how much experience a posting asks for", () => {
     expect(isEarlyByText("Software Engineer", "We ship fast.", 2)).toBe(false);
     expect(isEarlyByText("Software Engineer II", "2 years of experience", 2)).toBe(false);
     expect(isEarlyByText("Account Manager", "1 year of experience", 2)).toBe(false);
+    expect(isEarlyByText("Security Analyst", "0-1 years of experience", 2)).toBe(true);
+    expect(isEarlyByText("Technical Support Engineer", "1 year of experience", 2)).toBe(true);
+    expect(isEarlyByText("Manager Site Reliability Engineer", "2 years of experience", 2)).toBe(false);
   });
 });
 
@@ -114,5 +118,38 @@ describe("a request that never settles", () => {
   it("ends at the timeout even when aborting it does nothing", async () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     await expect(getText("https://stalled.test/", { timeoutMs: 20 })).rejects.toThrow(/timed out/);
+  });
+});
+
+describe("a posting that names no years", () => {
+  const text = "You will build features with the team, write tests and ship them. ".repeat(12);
+  it("is read when the title is plain and nothing asks for a veteran", () => {
+    expect(saysNoYears("Software Engineer", text)).toBe(true);
+    expect(saysNoYears("Software Engineer", `${text} Our company has served customers for 25 years.`)).toBe(true);
+  });
+  it("is left out when it asks for one, names years, or says next to nothing", () => {
+    for (const more of ["Proven experience shipping software.", "Several years in a similar role.", "You bring 5+ yrs of Java.", "Minimum of 4 years as a developer.", "You will mentor junior engineers."]) expect(saysNoYears("Software Engineer", `${text} ${more}`)).toBe(false);
+    expect(saysNoYears("Software Engineer", "We ship fast.")).toBe(false);
+    expect(saysNoYears("Senior Software Engineer", text)).toBe(false);
+    expect(saysNoYears("Growth Marketer", text)).toBe(false);
+  });
+  it("counts close to home only", () => {
+    const j = job({ title: "Software Engineer", description: text, locations: ["Pune, India"] });
+    expect(worthKeeping(j, 2026, ["India"])).toBe(true);
+    expect(worthKeeping(j, 2026, [])).toBe(false);
+    expect(worthKeeping({ ...j, locations: ["Austin, TX"] }, 2026, ["India"])).toBe(false);
+  });
+});
+
+describe("Indiana is not India", () => {
+  const india = { authorizedCountries: ["India"] };
+  it("reads IN beside other places in the United States as Indiana", () => {
+    expect(workRightsReason({ locations: ["Jasper, IN", "Owensboro, KY"] }, india)).toMatch(/United States/);
+    expect(workRightsReason({ locations: ["Jasper, IN", "Evansville, IN"] }, india)).toMatch(/United States/);
+  });
+  it("keeps a posting that is in India too", () => {
+    expect(workRightsReason({ locations: ["Pune, IN", "Austin, TX"] }, india)).toBeNull();
+    expect(workRightsReason({ locations: ["Remote, India", "Austin, TX"] }, india)).toBeNull();
+    expect(workRightsReason({ locations: ["Bengaluru, IN"] }, india)).toBeNull();
   });
 });

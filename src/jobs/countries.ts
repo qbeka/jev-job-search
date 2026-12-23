@@ -458,7 +458,11 @@ export function workRightsReason(
   const may = [...rights.authorizedCountries, ...(rights.authorizedWithSponsorshipLater ?? [])];
   if (may.some((c) => EVERYWHERE.test(c.trim()))) return null;
   const mine = new Set(may.map(normalizeCountry));
-  const { countries, remoteAnywhere } = postingCountries(job.locations);
+  const { countries: read, remoteAnywhere } = postingCountries(job.locations);
+  // "Jasper, IN" reads as Indiana or India. Beside "Evansville, IN" and "Owensboro, KY" it is Indiana.
+  const alone = job.locations.map((l) => postingCountries([l]).countries).filter((c) => c.length === 1).map((c) => c[0]);
+  const indiana = alone.includes("United States") && !alone.includes("India") && read.includes("India") && !job.locations.some((l) => /\bindia\b/i.test(l));
+  const countries = indiana ? read.filter((c) => c !== "India") : read;
   if (remoteAnywhere || !countries.length || countries.some((c) => mine.has(c))) return null;
   if (job.sponsorship === "offers") return null;
   const northAmerican = (c: string) => c === "United States" || c === "Canada";

@@ -4,7 +4,7 @@
  */
 
 /** Titles above entry level. A title that also says intern, new grad or junior is not one ("Lead Generation Intern"). */
-const SENIOR_TITLE = /\b(?:senior|sr|staff|principal|director|head of|vice president|avp|vp|architect|expert|(?:engineering|delivery|software|development|qa|technology) manager|(?:tech|team|technical|engineering|squad) lead|lead (?:\w+ ){0,3}(?:engineer|developer|programmer|sre|sdet))\b|\b(?:engineer|developer|sde|swe|analyst|scientist|sdet|sre|mts)\s*[-,(\u2013]*\s*(?:ii|iii|iv|v|[2-9])\b/i;
+const SENIOR_TITLE = /^manager\b|\b(?:senior|sr|staff|principal|director|head of|vice president|avp|vp|architect|expert|(?:engineering|delivery|software|development|qa|technology) manager|(?:tech|team|technical|engineering|squad) lead|lead (?:\w+ ){0,3}(?:engineer|developer|programmer|sre|sdet))\b|\b(?:engineer|developer|sde|swe|analyst|scientist|sdet|sre|mts)\s*[-,(\u2013]*\s*(?:ii|iii|iv|v|[2-9])\b/i;
 const ENTRY_TITLE = /\b(?:intern|interns|internship|co-?op|new grad(?:uate)?s?|graduate|junior|jr|trainee|freshers?|entry[- ]level|early[- ]careers?|students?|apprentice)\b/i;
 
 /** True for a title that is plainly above entry level, whatever number follows it ("Principal Software Engineer 1"). */
@@ -27,9 +27,26 @@ export function yearsAsked(description: string | undefined): number | null {
   return least;
 }
 
-/** A software posting with a plain title that asks for at most `max` years. One that names no number is left out: most of those want experience. */
+/** Junior work near software that people in their first job do: data, business and security analysts, support and implementation. */
+const NEAR_SOFTWARE = /\b(?:data|business|bi|security|soc|threat|product|systems?|reporting|analytics|operations|application) analyst\b|\bdata scientist\b|\b(?:support|implementation|integrations?|solutions?|customer|analytics|network|systems?|embedded|firmware|product) engineer\b/i;
+
+/** Words of a posting that wants someone who has done it for years, where it gives no number. */
+const WANTS_VETERAN = /\b(?:(?:proven|extensive|significant|substantial|solid|deep|strong) (?:\w+ ){0,3}(?:experience|expertise|track record)|track record|seasoned|several years|many years|years of experience|mid[- ]level|mid[- ]senior|mentor(?:ing)? (?:junior|other)|lead(?:ing)? a team)\b/i;
+const ANY_YEARS = /(\d{1,2})\s*\+?\s*(?:(?:-|\u2013|\u2014|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)\b/gi;
+
+/**
+ * A software posting with a plain title whose words name no years and ask for no veteran. Where few postings say how
+ * junior they are, these are read and rated too; the rating has the last word. A posting with next to no text is left out.
+ */
+export const saysNoYears = (title: string, description: string | undefined): boolean => {
+  const text = (description ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ");
+  if (!SOFTWARE_WORK.test(title) || isSeniorTitle(title) || text.trim().length < 600) return false;
+  return !WANTS_VETERAN.test(text) && ![...text.matchAll(ANY_YEARS)].some((m) => Number(m[1]) >= 3 && Number(m[1]) <= 15);
+};
+
+/** A posting in software or near it, with a plain title, that asks for at most `max` years. One that names no number is left out: see saysNoYears. */
 export const isEarlyByText = (title: string, description: string | undefined, max: number): boolean => {
-  if (!SOFTWARE_WORK.test(title) || isSeniorTitle(title)) return false;
+  if (!(SOFTWARE_WORK.test(title) || NEAR_SOFTWARE.test(title)) || isSeniorTitle(title)) return false;
   const years = yearsAsked(description);
   return years !== null && years <= max;
 };
