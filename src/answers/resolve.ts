@@ -47,6 +47,8 @@ const SYSTEM = [
   "- A group of checkboxes where none applies: tick \"None of the above\" only if the facts settle every item in the group, otherwise tick \"I prefer not to answer\" when that exists.",
   "- Salary: use the standing wording. When the box takes only a number and the facts give a figure or a range, give the low end of it, in the currency and for the period (year, month, hour) the question or the posting uses, and keep the verdict \"ready\". It is needs_review only when the facts give no figure.",
   "- Answer what is asked and no more. Sponsorship, visa status, GPA and anything else that counts against the candidate are stated truthfully wherever a field asks for them, and are not volunteered in free text that did not ask.",
+  "- Which tools, languages or areas they know, are most confident in or like most: the facts settle it. Choose or name the ones their skills, projects and experience show most, never one the facts do not mention, and keep the verdict \"ready\". A short true list is a complete answer. It is open only when not one of the choices is in the facts.",
+  "- How long they have done something: add up the dates in their experience. Work the facts do not date or do not describe that way is not counted.",
   "- An optional field gets a value whenever the facts give a true one. Leave it out of answers only when nothing true applies to it.",
   "- A field listed with a reason like \"the page did not keep the value\" needs the value in the format the field wants (for a date box, a real date such as 2027-05-03 or 05/03/2027 as the hint or placeholder shows).",
   "",
