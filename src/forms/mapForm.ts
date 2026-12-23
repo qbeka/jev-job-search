@@ -8,7 +8,7 @@
  * Checkboxes: a noul, "should this be checked".
  * File inputs: resume upload, no model needed.
  */
-import { countriesNamed, mayWorkUnlisted, normalizeCountry, postingCountries, countryOfPosting } from "../jobs/countries.js";
+import { normalizeCountry, postingCountries } from "../jobs/countries.js";
 import { FORM, CACHE, PATHS } from "../config.js";
 import { hashOf, KeyedCache } from "../util/cache.js";
 import { isoOf, shapedForBox, toYmd } from "../util/dates.js";
@@ -18,19 +18,22 @@ import type { Answer, ChoiceAnswer, NoulAnswer, Questions } from "../jev/types.j
 import { ALL_KEYS, isProfileKey, isSpecialKey, profileFacts, valueFor, type FieldKey } from "../profile/fieldKeys.js";
 import { monthName, monthYearWords, sponsorshipLater, type Profile } from "../profile/schema.js";
 import { BANK_INTENTS } from "../answers/bank.js";
-import { countryOfLocations, locationTier } from "../jobs/hardFilters.js";
 import type { Job } from "../jobs/normalize.js";
 import { withDistinctLabels, type DumpedField, type FieldsDump, type FillPlan, type PlannedField } from "./fields.js";
 import { regionPlan } from "./region.js";
+import { claimOf, placesOf, polarity, questionOf, refuseRights, residenceOf, standingIn, trueOption, truthOf, type FormFields, type Question, type Truth, type YesNo } from "./workRights.js";
 import { documentPolicy, documentsFor, tailorJob, type DocumentPolicy } from "../documents/tailor.js";
 import { loadQueue } from "../jobs/queue.js";
+
+export { polarity, residenceOf };
 
 const NONE = "__none__";
 
 export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fields: DumpedField[]): Record<string, unknown> {
   const later = sponsorshipLater(profile);
-  const tier = locationTier(job.locations);
-  const country = tier === "vancouver" || tier === "canada" ? "Canada" : tier === "us" ? "United States" : tier === "remote" ? "remote (treat as the company's country)" : "unknown";
+  const { countries, remoteAnywhere } = postingCountries(job.locations);
+  const country = countries.length ? countries.join(" or ") : remoteAnywhere ? "remote, no country given" : "unknown";
+  const known = countries.length === 1 && standingIn(profile, countries[0]!) !== "unknown";
   return {
     page: { url: dump.url, title: dump.title, context: dump.context },
     job: { company: job.company, title: job.title, locations: job.locations, country },
@@ -43,7 +46,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
         ...(later.length ? { authorized_now_but_needs_sponsorship_later_in: later } : {}),
         needs_sponsorship_elsewhere: profile.workAuthorization.requiresSponsorshipElsewhere,
         statement: profile.workAuthorization.statement,
-        for_this_job: authForCountry(profile, country),
+        for_this_job: known ? authForCountry(profile, countries[0]!) : "depends on the country the question means",
       },
       education: {
         ...profile.education[0],
@@ -93,14 +96,10 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 14;
+const PLAN_VERSION = 15;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
-const AUTH_Q = /authori[sz]ed to work|legally (?:authori[sz]ed|eligible|entitled|permitted|able) to work|eligible to work|right to work|work authori[sz]ation|legally work/i;
-// "Do you require work authorization?" and "Will you require authorization to work?" ask whether the employer has to arrange one: that is sponsorship, in other words.
-const NEEDS_PERMIT_Q = /\b(?:require|need)s?\b[^.?]{0,25}\b(?:(?:work|employment) (?:authori[sz]ation|visa|permit)|authori[sz]ation to work)/i;
-const SPONSOR_Q = new RegExp(`sponsor|${NEEDS_PERMIT_Q.source}`, "i");
 /** A tick that accepts something: terms, an agreement, a notice. */
 const AGREEMENT_Q = /\b(agree|agreement|acknowledg|consent|terms|privacy|arbitration|attest|certify|accept)/i;
 /** Ticks that say the application is true or that a privacy notice was read: every application needs them. */
@@ -134,77 +133,64 @@ export function categoryOf(f: Pick<DumpedField, "label" | "section" | "hint" | "
   const words = `${f.label} ${f.section ?? ""}`;
   if ((f.kind === "email" || f.kind === "tel") && OTHER_PERSON.test(`${words} ${f.hint ?? ""}`)) return "contact_other";
   if (f.kind === "checkbox") return AGREEMENT_Q.test(words) ? "agreement" : "general";
-  const sponsor = SPONSOR_Q.test(words);
-  const auth = AUTH_Q.test(words);
-  // "Authorized to work without sponsorship" is a question about authorization; "will you require sponsorship" is about sponsorship.
-  if (auth && !NEEDS_PERMIT_Q.test(words) && (!sponsor || /without (?:the need for |requiring |needing )?(?:visa )?sponsor/i.test(words))) return "authorization";
-  if (sponsor && (!auth || NEEDS_PERMIT_Q.test(words))) return "sponsorship";
-  return "general";
+  const about = questionOf(f, { company: "" })?.about;
+  return about === "authorization" || about === "sponsorship" ? about : "general";
 }
 
 /**
- * A question about the country the person lives in, not the posting's: "the country you currently
- * reside in", "your country of residence", "where you currently live". "Permanent resident" is a
- * status, not a place, so it does not count.
+ * The one country a question about the right to work means: the one it names; else the person's own, when it asks
+ * about where they live; else the posting's. Null when none of these says, or when they say several.
  */
-const RESIDENCE_Q = /\bresid(?:e|es|ing)\b|(?<!permanent )\bresiden(?:ce|cy)\b|\bwhere you (?:currently )?(?:live|are (?:currently )?(?:living|located|based))\b|\b(?:country|place) (?:that |in which )?you (?:currently )?(?:live|are (?:currently )?(?:living|located|based))\b|\byour (?:current )?(?:home )?country\b/i;
-
-/** The country the person lives in, from the profile's address, named the way the rest of this file names it. */
-export function residenceOf(profile: Profile): string | null {
-  const { country, countryCode } = profile.address;
-  if (/^ca$/i.test(countryCode) || /\bcanad/i.test(country)) return "Canada";
-  if (/^us$/i.test(countryCode) || /united states|^\s*u\.?s\.?a?\.?\s*$|\bamerica\b/i.test(country)) return "United States";
-  return country.trim() || null;
+export function countryOf(label: string, job: Job, profile: Profile, form: FormFields = []): string | null {
+  const q: Question = questionOf({ label, section: "", hint: "", kind: "text" }, job) ?? { kind: "open", read: () => null, asked: label, around: "", about: "authorization" };
+  const { countries, regions } = placesOf(q, job, profile, form);
+  return countries.length === 1 && !regions.length ? countries[0]! : null;
 }
 
-/**
- * The country a question about the right to work means: the one it names; else the person's own,
- * when it asks about where they live; else the posting's. Null when none of these says.
- */
-export function countryOf(label: string, job: Job, profile: Profile): string | null {
-  if (/\bcanad/i.test(label)) return "Canada";
-  const named = countriesNamed(label);
-  if (named.includes("United States")) return "United States";
-  if (named.length) return named.length === 1 ? named[0]! : null;
-  if (RESIDENCE_Q.test(label)) return residenceOf(profile);
-  const tier = locationTier(job.locations);
-  if (tier === "vancouver" || tier === "canada") return "Canada";
-  if (tier === "us") return "United States";
-  // A posting that lists a city and "Remote" is read as remote; the city still says which country.
-  const known = countryOfLocations(job.locations);
-  if (known) return known;
-  const { countries } = postingCountries(job.locations);
-  if (countries.length) return countries.length === 1 ? countries[0]! : null;
-  // H-1B is a visa of one country, whatever the posting's location says.
-  if (/\bH-?1B\b/i.test(label)) return "United States";
-  return countryOfPosting(job.description);
+/** What a field asks about the right to work, for the kinds of field that can take an answer to it. */
+function rightsIn(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, profile: Profile, job: Job, form: FormFields): Truth | null {
+  if (["email", "tel", "url", "file", "number", "date", "calendar"].includes(f.kind)) return null;
+  if (f.kind !== "checkbox") return truthOf(f, profile, job, form);
+  // A box is an option of the question above it, or a statement of its own.
+  const asked = f.section ? truthOf({ label: f.section, section: "", hint: f.hint, kind: "radio" }, profile, job, form) : null;
+  return asked && f.section.trim() !== f.label.trim() ? asked : null;
 }
 
-/** Yes or No, when an option plainly says one of them. */
-export const polarity = (label: string): "Yes" | "No" | null => (/^\s*yes\b/i.test(label) ? "Yes" : /^\s*no\b/i.test(label) ? "No" : null);
+/** A box beside a statement about the right to work: true to tick it, false to leave it, null when the profile does not say. Undefined when it states nothing of the kind. */
+function boxClaim(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, profile: Profile, job: Job, form: FormFields): boolean | null | undefined {
+  const above = rightsIn(f, profile, job, form);
+  if (above) {
+    const side = polarity(f.label);
+    const claim = claimOf(f.label, above, profile, true);
+    if (side && above.answer) return side === above.answer && claim !== false;
+    if (side) return null;
+    if (claim !== null) return claim;
+    return questionOf({ label: f.label, section: "", hint: "", kind: "radio" }, job) ? null : undefined;
+  }
+  if (f.label.length > 260) return undefined;
+  const own = truthOf({ label: f.label, section: "", hint: "", kind: "radio" }, profile, job, form);
+  if (!own || own.question.kind !== "yesno" || own.question.about === "citizenship") return undefined;
+  // Ticking a statement or a question says yes to it.
+  return own.answer === null ? null : own.answer === "Yes";
+}
 
-/** The true answer to a question about the right to work, from the profile. Null when the country cannot be told. */
-export function truthFor(category: Category, label: string, profile: Profile, job: Job): "Yes" | "No" | null {
-  // "Eligible to work in the United States or Canada?" asks about either one: yes when one of them is a yes. Anything
-  // else that names several countries is settled only when the answer is the same in each.
-  const both = countriesNamed(label);
-  if (both.length > 1 && (category === "authorization" || category === "sponsorship")) {
-    const each = both.map((c) => truthFor(category, `work in ${c}`, profile, { ...job, locations: [c] }));
-    if (category === "authorization" && !/\band\b/i.test(label) && each.includes("Yes")) return "Yes";
-    return each.every((t) => t === each[0]) ? each[0]! : null;
-  }
-  const country = countryOf(label, job, profile);
-  if (!country) {
-    // Offices in several countries: settled when the answer is the same in every one of them.
-    const { countries } = postingCountries(job.locations);
-    if (countries.length < 2 || countriesNamed(label).length || RESIDENCE_Q.test(label)) return null;
-    const each = new Set(countries.map((c) => truthFor(category, label, profile, { ...job, locations: [c] })));
-    return each.size === 1 ? [...each][0]! : null;
-  }
-  const auth = authForCountry(profile, country);
-  const { authorizedCountries, authorizedWithSponsorshipLater } = profile.workAuthorization;
-  if (auth.authorized === "No" && mayWorkUnlisted(country, [...authorizedCountries, ...(authorizedWithSponsorshipLater ?? [])])) return null;
-  return category === "authorization" ? auth.authorized : category === "sponsorship" ? auth.requires_sponsorship : null;
+/** The true answer to a question about the right to work, from the profile. Null when it does not follow. */
+export function truthFor(category: Category, label: string, profile: Profile, job: Job, form: FormFields = []): YesNo | null {
+  const t = truthOf({ label, section: "", hint: "", kind: "text" }, profile, job, form);
+  if (t?.question.kind === "yesno") return t.answer;
+  if (t || (category !== "authorization" && category !== "sponsorship") || /\b(?:not|without|no|never)\b/i.test(label)) return null;
+  // A label with no question in it ("Status"), which JEV read as one of the two.
+  const plainly = category === "authorization" ? "Are you authorized to work in the country of this job?" : "Will you require sponsorship to work in the country of this job?";
+  return truthOf({ label: plainly, section: "", hint: label, kind: "text" }, profile, job, form)?.answer ?? null;
+}
+
+/** The option or word that is true for a question the profile settles, whoever was going to answer it. Null when it settles none. */
+export function settledRights(f: DumpedField, profile: Profile, job: Job, form: FormFields = []): { value: string; label: string } | null {
+  if (f.kind === "checkbox") return null;
+  const t = rightsIn(f, profile, job, form);
+  if (!t) return null;
+  if (f.options.length) return trueOption(f.options, t, profile);
+  return t.answer && (f.kind === "text" || f.kind === "textarea" || f.kind === "radio" || f.kind === "combobox") && t.question.kind === "yesno" ? { value: t.answer, label: t.answer } : null;
 }
 
 /** What binds or exposes the person beyond the application itself. A general yes to terms and notices never covers these. */
@@ -262,6 +248,8 @@ export function appliedBefore(label: string, profile: Profile, job: Pick<Job, "c
   return lists.some((a) => /^which/i.test(a.question.trim())) ? "No" : null;
 }
 
+const TICKED = /^(true|yes|1|on|checked)$/i;
+
 /** True for a question about the person's own use of the company's product that nothing in the profile speaks to. */
 function unknownUse(label: string, profile: Profile, job: Pick<Job, "company">): boolean {
   const name = job.company.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -275,7 +263,7 @@ function unknownUse(label: string, profile: Profile, job: Pick<Job, "company">):
  * Why an answer about the right to work may not go in, or null when it may: the option must say
  * what the profile says for the country the question means. Used for JEV's picks and the writer's.
  */
-export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, value: string, profile: Profile, job: Job): string | null {
+export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, value: string, profile: Profile, job: Job, form: FormFields = []): string | null {
   if (asksAppliedBefore(f.label)) {
     const truth = appliedBefore(f.label, profile, job);
     if (truth === null) return "only you know whether you applied to them before";
@@ -283,29 +271,27 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
     return said !== null && said !== truth ? `the answer "${value.slice(0, 30)}" does not match your standing answers, which say ${truth}` : null;
   }
   // Whoever answered, a tick that binds the person beyond the application needs their own word for it.
-  if (f.kind === "checkbox" && BINDING.test(f.label) && categoryOf(f) === "agreement" && /^(true|yes|1|on|checked)$/i.test(value) && !approvesAgreements(profile, f.label)
+  if (f.kind === "checkbox" && BINDING.test(f.label) && categoryOf(f) === "agreement" && TICKED.test(value) && !approvesAgreements(profile, f.label)
     && !profile.answers.some((a) => plain(a.question) === plain(f.label) && /^(yes|true|i agree)/i.test(a.answer.trim()))) return "accepting this is yours to decide";
   if (f.kind !== "text" && f.kind !== "textarea" && unknownUse(f.label, profile, job)) return "only you know whether you use their product";
-  const category = categoryOf(f);
-  if (category !== "authorization" && category !== "sponsorship") return null;
-  const truth = truthFor(category, f.label, profile, job);
-  // Nothing in the profile settles it, so the person's own answer to this very question does.
-  if (truth === null && profile.answers.some((a) => plain(a.question) === plain(f.label) && polarity(a.answer) === polarity(value))) return null;
-  if (truth === null) return "the question does not name a country and the posting's is not clear, so the answer is yours";
-  const said = polarity(value);
-  if (said !== null && said !== truth) return `the answer "${value.slice(0, 30)}" does not match the profile, which says ${truth} for ${countryOf(f.label, job, profile)}`;
-  return null;
+  const mine = profile.answers.find((a) => plain(a.question) === plain(f.label))?.answer ?? null;
+  if (f.kind === "checkbox") {
+    if (!TICKED.test(value)) return null;
+    const claim = boxClaim(f, profile, job, form);
+    if (claim === false) return `ticking "${f.label.slice(0, 40)}" does not match the profile`;
+    return claim === null && !/^(yes|true|i agree)/i.test(mine?.trim() ?? "") ? `your profile does not say whether "${f.label.slice(0, 60)}" is true, so the answer is yours` : null;
+  }
+  const t = rightsIn(f, profile, job, form);
+  return t ? refuseRights(t, value, profile, mine) : null;
 }
 
 /**
  * The true answers for one country. Authorized means the candidate may work there now; sponsorship
  * means they will need it now or later, so a country in `authorizedWithSponsorshipLater` is Yes to both.
  */
-export function authForCountry(profile: Profile, country: string): { authorized: "Yes" | "No"; requires_sponsorship: "Yes" | "No" } {
-  const names = (list: string[]) => list.some((c) => country.toLowerCase().includes(c.toLowerCase()) || normalizeCountry(c) === normalizeCountry(country));
-  const later = names(sponsorshipLater(profile));
-  const free = !later && names(profile.workAuthorization.authorizedCountries);
-  return { authorized: free || later ? "Yes" : "No", requires_sponsorship: free ? "No" : "Yes" };
+export function authForCountry(profile: Profile, country: string): { authorized: YesNo; requires_sponsorship: YesNo } {
+  const standing = standingIn(profile, normalizeCountry(country));
+  return { authorized: standing === "none" || standing === "unknown" ? "No" : "Yes", requires_sponsorship: standing === "free" ? "No" : "Yes" };
 }
 
 const TEXT_KINDS = new Set(["text", "email", "tel", "url", "number", "date", "calendar", "textarea"]);
@@ -390,6 +376,7 @@ export function educationDatePlan(f: DumpedField, previous: DumpedField[], profi
   const looksLikeMonths = labels.some((l) => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(l)) || labels.filter((l) => /^(0?[1-9]|1[0-2])$/.test(l)).length >= 12;
   let opt: { value: string; label: string } | undefined;
   // A month the profile does not have is the candidate's to give: never guessed.
+  if (looksLikeMonths && !looksLikeYears && !month && !f.required) return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "skip", key: "leave_blank", value: null, optionLabel: null, confidence: 1, note: `optional, and the profile gives no ${isStart ? "start" : "end"} month` };
   if (looksLikeMonths && !looksLikeYears && !month) return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} month is not in the profile` };
   if (looksLikeYears) opt = f.options.find((o) => o.label.trim() === String(year) || o.value === String(year));
   else if (looksLikeMonths && month) {
@@ -563,7 +550,7 @@ async function mapFormFresh(jev: JevClient, profile: Profile, job: Job, dump: Fi
   for (let i = 0; i < askable.length; i += FORM.fieldsPerCall) {
     const chunk = askable.slice(i, i + FORM.fieldsPerCall);
     const answers = await ask(chunk);
-    for (const f of chunk) planned.push(planField(f, answers[f.id], profile, job));
+    for (const f of chunk) planned.push(planField(f, answers[f.id], profile, job, dump.fields));
   }
   const fileBoxes = dump.fields.filter((f) => f.kind === "file");
   const wants = fileBoxes.map(fileBoxWants);
@@ -608,7 +595,7 @@ async function mapFormFresh(jev: JevClient, profile: Profile, job: Job, dump: Fi
   };
 }
 
-export function planField(f: DumpedField, answer: Answer | undefined, profile: Profile, job: Job): PlannedField {
+export function planField(f: DumpedField, answer: Answer | undefined, profile: Profile, job: Job, form: FormFields = []): PlannedField {
   const base = { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, optionLabel: null as string | null };
   // A reference's email or a supervisor's phone is not the applicant's: such a box is never filled from the profile.
   if (categoryOf(f) === "contact_other") {
@@ -631,6 +618,15 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
       : { ...base, action: "skip", key: "leave_blank", value: null, confidence: 1, note: "optional, and only the candidate knows" };
     const opt = f.options.find((o) => polarity(o.label) === truth);
     if (opt) return { ...base, action: "fill", key: "previously_applied", value: f.kind === "select" ? opt.value : opt.label, optionLabel: opt.label, confidence: 1, note: "from the standing answers" };
+  }
+  // What the profile settles about the right to work is answered from it. JEV is not asked to agree.
+  const settled = hasChoosableOptions(f) || f.kind === "text" ? settledRights(f, profile, job, form) : null;
+  if (settled) return { ...base, action: "fill", key: "work_rights", value: f.kind === "select" ? settled.value : settled.label, optionLabel: f.kind === "text" ? null : settled.label, confidence: 1, note: "from your work authorization" };
+  if (f.kind === "checkbox") {
+    const claim = boxClaim(f, profile, job, form);
+    if (claim === true) return { ...base, action: "fill", key: "checked", value: "true", confidence: 1, note: "from your work authorization" };
+    if (claim === false && !(f.required && !f.section)) return { ...base, action: "skip", key: "unchecked", value: null, confidence: 1, note: "not true of you, from your work authorization" };
+    if (claim !== undefined) return { ...base, action: f.required ? "review" : "skip", key: f.required ? "unknown" : "unchecked", value: null, confidence: 1, note: claim === null ? "your profile does not say whether this is true, so the answer is yours" : "this is not true of you, from your work authorization" };
   }
   if (!answer) return { ...base, action: "review", key: "unknown", value: null, confidence: 0, note: "no answer" };
 
@@ -664,8 +660,8 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
     const opt = f.options[idx];
     if (!opt) return { ...base, action: "review", key: "unknown", value: null, confidence: 0, note: "option index out of range" };
     // An answer about the right to work must say what the profile says. JEV picked the option; code checks it.
-    const refused = gateAnswer(f, opt.label, profile, job);
-    if (refused) return { ...base, action: "review", key: "unknown", value: null, confidence: a.confidence, note: refused };
+    const refused = gateAnswer(f, opt.label, profile, job, form);
+    if (refused) return { ...base, action: f.required ? "review" : "skip", key: f.required ? "unknown" : "leave_blank", value: null, confidence: a.confidence, note: f.required ? refused : "optional, and your profile does not settle it" };
     const category = categoryOf(f);
     if ((category === "authorization" || category === "sponsorship") && polarity(opt.label) === null && a.confidence < FORM.gates.authority) {
       return { ...base, action: "review", key: "unknown", value: null, confidence: a.confidence, note: "an answer about the right to work that is not a plain yes or no" };
@@ -708,11 +704,14 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
     return { ...base, action: "review", key, value: null, confidence: a.confidence, note: "unknown field" };
   }
   if (isProfileKey(key)) {
-    let value = valueForJob(profile, job, key as FieldKey, f.label);
+    let value = valueForJob(profile, job, key as FieldKey, f.label, form);
     // Workday lists a dial code under its country, "Canada (+1)", and many countries share one code. The country is the profile's own.
     if (value !== null && key === "phone_country_code" && f.widget === "workday-prompt" && profile.address.country) value = `${profile.address.country} (${value})`;
     // A list takes one language: the first the profile names. A box that takes any text gets them all.
     if (value !== null && key === "spoken_languages" && (f.kind === "combobox" || f.kind === "select") && profile.spokenLanguages[0]) value = profile.spokenLanguages[0].name;
+    // A list whose choices are not known yet may hold sentences: only what was checked above goes in unseen.
+    const refused = value === null ? null : gateAnswer(f, value, profile, job, form);
+    if (refused) return { ...base, action: f.required ? "review" : "skip", key: f.required ? key : "leave_blank", value: null, confidence: a.confidence, note: refused };
     if (value === null) {
       if (key === "gpa") return { ...base, action: f.required ? "fill" : "skip", key, value: f.required ? gpaValue(profile) : null, confidence: a.confidence, note: f.required ? "GPA given only because the field is required" : "GPA not volunteered" };
       return { ...base, action: f.required ? "review" : "skip", key, value: null, confidence: a.confidence, note: f.required ? "required but the profile has no value" : null };
@@ -767,12 +766,12 @@ function gpaValue(profile: Profile): string | null {
 }
 
 /** Profile value for a key, with the two job-dependent keys resolved against the posting's country. */
-export function valueForJob(profile: Profile, job: Job, key: FieldKey, label = ""): string | null {
+export function valueForJob(profile: Profile, job: Job, key: FieldKey, label = "", form: FormFields = []): string | null {
   if (isSpecialKey(key)) return null;
   if (key === "authorized_to_work" || key === "requires_sponsorship") {
     // The country is the one the question names, else the person's own for a question about where they live,
     // else the posting's. When none of these says, the answer is the person's.
-    return truthFor(key === "authorized_to_work" ? "authorization" : "sponsorship", label, profile, job);
+    return truthFor(key === "authorized_to_work" ? "authorization" : "sponsorship", label, profile, job, form);
   }
   return valueFor(profile, key);
 }

@@ -1,0 +1,291 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ProfileSchema, type Profile } from "../src/profile/schema.js";
+import { gateAnswer, planField, settledRights } from "../src/forms/mapForm.js";
+import { claimOf, truthOf } from "../src/forms/workRights.js";
+import { countriesIn, countriesNamed } from "../src/jobs/countries.js";
+import type { DumpedField } from "../src/forms/fields.js";
+import type { Job } from "../src/jobs/normalize.js";
+
+const example = ProfileSchema.parse(JSON.parse(readFileSync(new URL("../data/profile.example.json", import.meta.url), "utf8")));
+type Rights = Partial<Profile["workAuthorization"]>;
+const person = (citizen: string, home: string, authorized: string[], later: string[] = [], over: Rights = {}): Profile => ({
+  ...example, answers: [], facts: [],
+  address: { ...example.address, country: home, countryCode: "" },
+  workAuthorization: { citizenships: [citizen], authorizedCountries: authorized, authorizedWithSponsorshipLater: later, requiresSponsorshipElsewhere: true, statement: `I am a citizen of ${citizen}.`, ...over },
+});
+/** Five people, in the order the tables give their answers. */
+const PEOPLE: [string, Profile][] = [
+  ["an Indian citizen in India", person("India", "India", ["India"])],
+  ["a Canadian citizen in Canada", person("Canada", "Canada", ["Canada"])],
+  ["a student in the US who needs a sponsor later", person("India", "United States", ["India"], ["United States"])],
+  ["a US citizen", person("United States", "United States", ["United States"])],
+  ["an Indian citizen who may work in the US with no sponsor", person("India", "United States", ["United States"])],
+];
+const [india, canada, student, american, settled] = PEOPLE.map(([, p]) => p) as [Profile, Profile, Profile, Profile, Profile];
+const german = person("Germany", "Germany", ["Germany"]);
+const job = (locations: string, description = "", company = "Acme"): Job => ({ id: "j", source: "t", company, title: "Software Engineer", url: "https://x", ats: "ashby", locations: locations.split(" | ").filter(Boolean), postedAt: null, terms: [], sponsorship: "unknown", degrees: [], category: null, description });
+const field = (label: string, options: string[] = ["Yes", "No"], over: Partial<DumpedField> = {}): DumpedField => ({ id: "f0", widget: "", selector: "#x", kind: "radio", name: "", label, hint: "", placeholder: "", required: true, value: "", options: options.map((l) => ({ value: l, label: l })), accept: "", maxLength: null, autocomplete: "", buttonGroup: false, section: "", ...over });
+const answer = (label: string, p: Profile, j: Job, form: { label: string; section: string }[] = []) => truthOf(field(label), p, j, form)?.answer ?? null;
+
+/** Question, where the posting is, and the true answer for each of the five: Y, N, or ? when it must be asked. */
+const TABLE: [string, string, string][] = [
+  // Being authorized
+  ["Are you legally authorized to work in the United States?", "Dallas, TX", "NNYYY"],
+  ["Are you authorized to work lawfully in the United States for Acme?", "SF", "NNYYY"],
+  ["Are you legally authorized to work in the country where this position is based?", "North Carolina", "NNYYY"],
+  ["Are you legally authorized to work in the country in which this position resides?", "NYC", "NNYYY"],
+  ["Are you legally eligible to work in the country you are applying for?", "NYC", "NNYYY"],
+  ["As of today's date, are you legally authorized to work in the country in which the position is located?", "San Diego, CA", "NNYYY"],
+  ["Are you legally work authorized to work in the US?", "Menlo Park, CA | New York, NY", "NNYYY"],
+  ["This is a US based program. Please confirm that you are authorized to work in the United States.", "Charlotte, New York, Santa Clara, Remote", "NNYYY"],
+  ["If offered employment by Acme, would you be legally eligible to begin employment immediately?", "Seattle, WA", "NNYYY"],
+  ["U.S. WORK AUTHORIZATION", "Costa Mesa, CA", "NNYYY"],
+  ["Are you legally eligible to work in Canada on an ongoing basis?", "Remote in Canada", "NYNNN"],
+  ["Are you currently authorized to work for any employer in Canada?", "Vancouver, British Columbia | Remote", "NYNNN"],
+  ["Are you legally entitled to work in the country where this position is located?", "Bengaluru, Karnataka", "YNYNY"],
+  ["Do you have the right to work in this country without restriction?", "Belfast, Northern Ireland, United Kingdom", "NNNNN"],
+  ["Are you currently eligible to work in the country in which this job is posted?", "Remote - Singapore", "NNNNN"],
+  ["Do you have full working rights in Australia?", "Sydney, NSW", "NNNNN"],
+  ["Have you got the right to work in the UK or in the European Union?", "Oxford preferred | UK - Remote", "NNNNN"],
+  ["Are you currently eligible to work in the United States or Canada?", "", "NYYYY"],
+  ["ARE YOU AUTHORIZED TO WORK IN THE US?", "London, UK", "NNYYY"],
+  ["Are you legally authorized to work in California?", "Remote", "NNYYY"],
+  ["Will you be authorized to work in the US by the start date?", "NYC", "NNYYY"],
+  // Needing a sponsor
+  ["Do you require sponsorship now or in the future to work in the job's location?", "London | Remote", "YYYYY"],
+  ["Will you now or in the future require visa sponsorship to work in the location where this job is posted?", "Vienna, Austria | Remote", "YYYYY"],
+  ["Do you now, or will you in the future require visa sponsorship to be legally employed in Germany?", "Berlin", "YYYYY"],
+  ["Will you at any point in the future require sponsorship to work in the country this role is based?", "North Carolina", "YYYNN"],
+  ["Will you now or in the future require sponsorship for employment visa status (e.g., H-1B status)?", "NYC", "YYYNN"],
+  ["Will you now, or in the future, require sponsorship for employment visa status (e.g. H-1B visa status)?", "Northern Virginia | Carlsbad | Lafayette", "YYYNN"],
+  ["Will you now or in the future require sponsorship for employment visa status (e.g., H-1B) to work legally in the United States?", "Bangalore, Karnataka, India", "YYYNN"],
+  ["Do you require Visa Sponsorship?", "Toronto, ON, Canada", "YNYYY"],
+  ["Will you now, or in the future, require employer immigration sponsorship (e.g., Work Permit, PR)?", "Vancouver, British Columbia | Remote", "YNYYY"],
+  ["Your response is mandatory when applying for a U.S.-based position. Do you need, or will you need in the future, any immigration related support or sponsorship from Acme in order to begin or continue employment with Acme?", "San Francisco, CA", "YYYNN"],
+  ["Will you now, or at any point in the future, require Acme to provide employment-based sponsorship of file an employment-based petition, or transfer, to enable you to begin or continue working for the company? This is in the US.", "Remote in USA", "YYYNN"],
+  ["Do you now, or will you in the future, need sponsorship from an employer in order to obtain, extend or renew your authorization to work in US?", "New York, NY", "YYYNN"],
+  ["If you are a foreign national, will you now or in the future require sponsorship for employment visa status?", "San Diego, CA", "YYYNN"],
+  ["This position is not eligible for sponsorship. Do you now or will you in the future require sponorship?", "Roswell, Georgia, United States", "YYYNN"],
+  ["Now or in the future will you need immigration assistance?", "San Jose, California", "YYYNN"],
+  ["Will you EVER require sponsorship to work in the United States?", "", "YYYNN"],
+  ["Is sponsorship required for you to work in the US?", "NYC", "YYYNN"],
+  ["DO YOU NEED US TO SPONSOR YOU NOW OR IN THE FUTURE?", "London, UK", "YYYYY"],
+  ["Do you now or in the future need sponsorship? We do sponsor.", "cary, North Carolina, United States", "YYYNN"],
+  ["Sponsorship", "Austin, TX", "YYYNN"],
+  ["Would you now or in the future require a visa for employment for where this job is based?", "London | Remote", "YYYYY"],
+  // Both at once, and turned around
+  ["Are you legally authorized to work in the United States without current or future sponsorship?", "Remote in USA", "NNNYY"],
+  ["Are you legally authorized to work in the United States on a full-time basis without requiring employer visa sponsorship now, or in the future?", "Remote", "NNNYY"],
+  ["Are you legally able to work full time in Canada without a visa sponsorship now or in the future?", "Oakville, ON, Canada", "NYNNN"],
+  ["Can you work in the US without needing visa sponsorship now or in the future?", "NYC", "NNNYY"],
+  ["I do not now and will not in the future require sponsorship to work in the United States", "NYC", "NNNYY"],
+  ["I do not require sponsorship to work in the United States", "NYC", "NNNYY"],
+  ["Do you currently hold work authorization in the US that will never require sponsorship?", "NYC", "NN?YY"],
+  // Only today is asked: someone who will need a sponsor later is asked themselves
+  ["Do you now require sponsorship for employment visa status to work legally in the United States?", "New York, NY", "YY?NN"],
+  ["At the moment, do you require sponsorship to work in the United States?", "Los Angeles, California | Remote", "YY?NN"],
+  ["Are you authorized to work in the United States without sponsorship?", "NYC", "NN?YY"],
+  ["Do you have the unrestricted right to work in the United States?", "Raleigh, NC", "NN?YY"],
+  // Citizenship and papers
+  ["Are you a U.S. citizen?", "Remote in USA", "NNNYN"],
+  ["Are you a U.S. citizen, a U.S. lawful permanent resident (i.e. green card holder), or a protected individual under 8 U.S.C. Sec. 1324b (e.g. refugee or asylum holder)?", "Alameda, CA", "NN?Y?"],
+  ["This role does not include visa sponsorship and is only open to people with current study authorization in Singapore. Are you a Singapore citizen, permanent residence, or an expat with student visa? Please clarify.", "Singapore", "NNNNN"],
+  ["Are you currently a F-1 visa holder on Optional Practical Training (OPT) or Curricular Practical Training (CPT)?", "North Carolina", "NN???"],
+  ["Do you have the permanent and unrestricted right to work in the UK for a minimum of 3 years?", "UK", "NNNNN"],
+  ["Do you hold a permanent work authorization in the U.S.?", "NYC", "NN?Y?"],
+  ["Do you require work authorization?", "Mountain View, CA", "YY?N?"],
+  // Several places: the same for all of them, or asked
+  ["Will you now or in the future require sponsorship for employment visa status?", "Berlin | Singapore", "YYYYY"],
+  ["Will you now or in the future require sponsorship for employment visa status?", "Toronto, ON | New York, NY", "Y?Y??"],
+  ["Are you authorized to work here?", "Toronto, ON | New York, NY", "N????"],
+  ["Are you authorized to work in both the United States and Canada?", "NYC", "N????"],
+  ["Are you legally authorized to work in that country?", "Remote - Multiple Locations | United States | Canada", "?????"],
+  ["Will you require sponsorship?", "Remote, CA", "Y?Y??"],
+  // Tempting, and not for the profile to answer
+  ["Will you now or in the future require sponsorship for employment visa status?", "Remote", "?????"],
+  ["Are you authorized to work in the US, or will you require sponsorship?", "NYC", "?????"],
+  ["Are you legally authorized to work in the US? Will you require sponsorship?", "NYC", "??Y??"],
+  ["Are you legally authorized to work in the US? (Select No if you will require sponsorship)", "NYC", "?????"],
+  ["Are you not legally authorized to work in the US?", "NYC", "?????"],
+  ["Are you exempt from needing sponsorship?", "NYC", "?????"],
+  ["Will your work authorization expire in the next 12 months?", "NYC", "?????"],
+  ["Are you authorized to work in any country other than the US?", "NYC", "?????"],
+  ["Do you require sponsorship to work outside of your home country?", "NYC", "?????"],
+  ["Does your spouse require sponsorship?", "NYC", "?????"],
+  ["Have you ever been sponsored for a visa?", "NYC", "?????"],
+  ["Are you able to obtain work authorization in the US?", "NYC", "?????"],
+  ["Do you have legal authorization to work in Portugal and possess a valid Portuguese NIF?", "Lisbon", "NNNNN"],
+  ["Are you 18 or older and authorized to work in the US?", "NYC", "?????"],
+  ["Are you legally authorized to work in the country where you will reside while employed?", "Remote - US", "?????"],
+  ["Generally, if you are a citizen of the country where the job is located at - you will not require sponsorship of an employment visa.", "San Jose, CA, United States", "?????"],
+];
+
+describe("the true answer to a question about the right to work", () => {
+  for (const [label, where, expected] of TABLE) {
+    it(`${label.slice(0, 110)} [${where || "no location"}]`, () => {
+      const got = PEOPLE.map(([, p]) => answer(label, p, job(where))?.[0] ?? "?").join("");
+      expect(got).toBe(expected);
+      // The gate lets the true answer in, and never the other one.
+      PEOPLE.forEach(([who, p], i) => {
+        const truth = expected[i] === "Y" ? "Yes" : expected[i] === "N" ? "No" : null;
+        for (const said of ["Yes", "No"]) {
+          const why = gateAnswer(field(label), said, p, job(where));
+          if (said === truth) expect(why, `${who}: ${said}`).toBeNull();
+          else expect(why, `${who}: ${said}`).not.toBeNull();
+        }
+      });
+    });
+  }
+
+  it("is not looked for in questions about something else", () => {
+    for (const label of [
+      "Are you able to work on-site at our office 3-5 days per week?", "Are you able to work in Charlotte, NC on a hybrid schedule?", "Are you at least 18 years old? (If not, you may be required to provide authorization to work.)",
+      "I authorize Acme to consider me for other job opportunities for the next 36 months.", "Do you understand that we do not sponsor visas?", "Are you eligible for a security clearance in the US?", "Will you be able to work full-time during the listed dates of the program?",
+      "Are you a citizen of any country that is NOT included in the following list: Argentina, Canada, India?", "Have you ever been the subject to a specific authorization under Part 810?", "Are you willing to relocate?",
+    ]) expect(truthOf(field(label), india, job("Austin, TX")), label).toBeNull();
+  });
+});
+
+describe("where the candidate stands", () => {
+  const ask = "Are you legally authorized to work in";
+  it("does not take one country's name for a part of another's", () => {
+    // "Australia" holds "us", "Ukraine" holds "uk", "Romania" holds "oman".
+    const listed = (c: string) => person("Pakistan", "Pakistan", [c]);
+    expect(answer(`${ask} Australia?`, listed("US"), job(""))).toBe("No");
+    expect(answer(`${ask} Austria?`, listed("US"), job(""))).toBe("No");
+    expect(answer(`${ask} Ukraine?`, listed("UK"), job(""))).toBe("No");
+    expect(answer(`${ask} Romania?`, listed("Oman"), job(""))).toBe("No");
+    expect(answer(`${ask} the UK?`, listed("United Kingdom"), job(""))).toBe("Yes");
+  });
+  it("counts a citizenship, at home and across the European Union, and leaves the unclear to the person", () => {
+    const abroad = person("India", "United States", ["United States"]);
+    expect(answer(`${ask} India?`, abroad, job(""))).toBe("Yes");
+    expect(answer(`${ask} France?`, german, job("Paris"))).toBe("Yes");
+    expect(answer("Will you need sponsorship to work in the EU?", german, job("Berlin"))).toBe("No");
+    expect(answer(`${ask} the United States?`, german, job("NYC"))).toBe("No");
+    expect(answer(`${ask} Switzerland?`, german, job("Zurich"))).toBeNull();
+    // Allowed to work in one of its countries, and a citizen of none.
+    expect(answer(`${ask} the EU?`, person("India", "Germany", ["Germany"]), job("Berlin"))).toBeNull();
+    expect(answer(`${ask} France?`, person("India", "Germany", ["Germany"]), job("Paris"))).toBeNull();
+    expect(answer(`${ask} Germany?`, person("India", "India", ["Worldwide"]), job("Berlin"))).toBeNull();
+  });
+  it("holds what the profile says two ways", () => {
+    const elsewhere = person("India", "India", ["India"], [], { requiresSponsorshipElsewhere: false });
+    expect(answer("Will you require sponsorship?", elsewhere, job("NYC"))).toBeNull();
+    expect(answer("Will you require sponsorship?", elsewhere, job("Pune"))).toBe("No");
+    const onOpt = person("India", "United States", ["United States"], [], { statement: "I am on OPT until 2028." });
+    expect(answer("Are you authorized to work in the US?", onOpt, job("NYC"))).toBe("Yes");
+    expect(answer("Will you now or in the future require sponsorship?", onOpt, job("NYC"))).toBeNull();
+  });
+});
+
+describe("the country a question means", () => {
+  const visa = "Will you now or in the future require sponsorship for employment visa status?";
+  it("is the one the form's other question names, when the posting says only Remote", () => {
+    const us = { label: "Are you legally authorized to work in the United States?", section: "" };
+    const ca = { label: "Are you legally authorized to work in Canada?", section: "" };
+    expect(answer(visa, india, job("Remote"), [us])).toBe("Yes");
+    expect(answer(visa, american, job("Remote"), [us])).toBe("No");
+    expect(answer(visa, american, job("Remote"), [us, ca])).toBeNull();
+    expect(answer(visa, american, job("Remote"), [{ label: "Which of our offices in Germany have you visited?", section: "" }])).toBeNull();
+    // The posting's own place is stronger than what another question names.
+    expect(answer(visa, canada, job("Toronto, ON"), [us])).toBe("No");
+  });
+  it("may be another than the location, when the posting itself says so", () => {
+    const h1b = "Will you now or in the future require sponsorship for employment visa status (e.g., H-1B status)?";
+    const office = "The role is 5 days a week in our New York or San Francisco office.";
+    expect(answer(h1b, canada, job("Toronto, Ontario, Canada", office))).toBeNull();
+    expect(answer(h1b, india, job("Toronto, Ontario, Canada", office))).toBe("Yes");
+    expect(answer(h1b, canada, job("Toronto, Ontario, Canada", "You will work with our Toronto team."))).toBe("No");
+    expect(answer(visa, canada, job("Toronto", "You must be authorized to work in the United States."))).toBeNull();
+  });
+  it("is never read from the employer's name", () => {
+    expect(answer("Will you require sponsorship to work for Bank of America?", canada, job("Toronto, ON", "", "Bank of America"))).toBe("No");
+    expect(answer("Will you require sponsorship to work for Air India?", canada, job("Toronto, ON", "", "Air India"))).toBe("No");
+  });
+  it("asks about now and later apart, when the form does", () => {
+    const now = "Do you require immigration sponsorship to work for Acme in the United States?";
+    const later = { label: "Will you require immigration sponsorship at any point in the future to maintain authorization to work in the United States?", section: "" };
+    expect(answer(now, student, job("NYC"))).toBe("Yes");
+    expect(answer(now, student, job("NYC"), [later])).toBeNull();
+    expect(answer(later.label, student, job("NYC"))).toBe("Yes");
+  });
+  it("waits with one short question that names it", () => {
+    const why = gateAnswer(field("Will you require sponsorship?"), "No", canada, job("Toronto, ON | New York, NY"));
+    expect(why).toMatch(/^This job may be in Canada or United States, and your answer differs between them\. Which one would you work in\?/);
+    expect(gateAnswer(field("Are you authorized to work in Switzerland?"), "No", german, job("Zurich"))).toMatch(/^Do you have the right to work in Switzerland\?/);
+  });
+});
+
+describe("options that are sentences", () => {
+  const pickOf = (label: string, options: string[], p: Profile, where = "NYC") => settledRights(field(label, options), p, job(where))?.label ?? null;
+  it("takes the one true statement", () => {
+    const auth = ["Yes, I am authorized to work without sponsorship", "Yes, but I will require sponsorship in the future", "No, I am not authorized to work and need sponsorship"];
+    const q = "Are you legally authorized to work in the United States?";
+    expect(PEOPLE.map(([, p]) => pickOf(q, auth, p))).toEqual([auth[2], auth[2], auth[1], auth[0], auth[0]]);
+    const need = ["I will not require sponsorship", "I will require sponsorship"];
+    expect(PEOPLE.map(([, p]) => pickOf("Will you now or in the future require visa sponsorship?", need, p))).toEqual([need[1], need[1], need[1], need[0], need[0]]);
+    const status = ["U.S. Citizen", "Permanent resident", "Not authorized to work in the United States"];
+    expect(pickOf("What is your current work authorization status in the United States?", status, american)).toBe(status[0]);
+    expect(pickOf("What is your current work authorization status in the United States?", status, india)).toBe(status[2]);
+    // Not a citizen, and the profile does not say what else: theirs to pick.
+    expect(pickOf("What is your current work authorization status in the United States?", status, settled)).toBeNull();
+  });
+  it("answers from the profile even when JEV leans the other way", () => {
+    const wrong = { type: "choice", choice: "o0", confidence: 0.99, probabilities: {} } as never;
+    expect(planField(field("Are you legally authorized to work in the United States?"), wrong, india, job("NYC"))).toMatchObject({ action: "fill", optionLabel: "No" });
+    expect(planField(field("Will you require sponsorship?"), wrong, canada, job("Toronto, ON | New York, NY"))).toMatchObject({ action: "review", value: null });
+    expect(planField(field("Will you require sponsorship?", ["Yes", "No"], { required: false }), wrong, canada, job("Toronto, ON | New York, NY"))).toMatchObject({ action: "skip", value: null });
+  });
+  it("refuses a false sentence, whichever way it begins", () => {
+    const auth = field("Are you legally authorized to work in the United States?", [], { kind: "text" });
+    const us = job("NYC");
+    for (const [said, p] of [
+      ["Yes, I am a US citizen", settled], ["Yes, without sponsorship now or in the future", student], ["Yes, I hold an H-1B visa", settled], ["No, I need sponsorship", american],
+      ["I am authorized to work in the United States", india], ["Yes, I have a green card", settled], ["No, but I am a U.S. citizen", india],
+    ] as const) expect(gateAnswer(auth, said, p, us), said).not.toBeNull();
+    for (const [said, p] of [
+      ["Yes, I am a US citizen", american], ["Yes, but I will need sponsorship in the future", student], ["No, I would need sponsorship", india], ["I am not authorized to work in the United States and will require sponsorship", canada],
+      ["No. I am authorized to work in India only and would need sponsorship to work in the United States.", india],
+    ] as const) expect(gateAnswer(auth, said, p, us), said).toBeNull();
+  });
+  it("reads what each says", () => {
+    const at = (p: Profile) => ({ places: { countries: ["United States"], regions: [], any: false }, p });
+    const says = (text: string, p: Profile) => claimOf(text, at(p), p);
+    expect(says("I'm already on an H1B or I'm a Canadian Citizen", canada)).toBe(true);
+    expect(says("I'm already on an H1B or I'm a Canadian Citizen", india)).toBe(false);
+    expect(says("I am authorized to work but will need sponsorship later", student)).toBe(true);
+    expect(says("I am authorized to work but will need sponsorship later", american)).toBe(false);
+    expect(says("Prefer not to say", india)).toBeNull();
+  });
+  it("ticks only a statement that is true", () => {
+    const box = (label: string, section = "") => field(label, [], { kind: "checkbox", section });
+    const tick = (label: string, p: Profile, section = "") => gateAnswer(box(label, section), "true", p, job("NYC"));
+    expect(tick("I am legally authorized to work in the United States", american)).toBeNull();
+    expect(tick("I am legally authorized to work in the United States", india)).toMatch(/does not match/);
+    expect(tick("Yes", india, "Will you now or in the future require sponsorship?")).toBeNull();
+    expect(tick("No", india, "Will you now or in the future require sponsorship?")).toMatch(/does not match/);
+    expect(planField(box("No", "Will you now or in the future require sponsorship?"), { type: "noul", noul: 0.95 } as never, india, job("NYC"))).toMatchObject({ action: "skip" });
+    expect(planField(box("Yes", "Will you now or in the future require sponsorship?"), { type: "noul", noul: 0.05 } as never, india, job("NYC"))).toMatchObject({ action: "fill", value: "true" });
+    expect(tick("I agree to the privacy policy", india)).toBeNull();
+  });
+});
+
+describe("places", () => {
+  it.each([
+    ["Vienna, VA", "United States"], ["Vienna, Austria", "Austria"], ["Paris, Texas", "United States"], ["Melbourne, FL", "United States"], ["Melbourne, Victoria, Australia", "Australia"], ["Perth, WA", "Australia"],
+    ["Vancouver, WA", "United States"], ["London, CA", "Canada"], ["Alexandria, VA", "United States"], ["Atlanta, Georgia", "United States"], ["Tbilisi, Georgia", "Georgia"], ["Walldorf, DE", "Germany"], ["Wilmington, DE", "United States"],
+    ["Haifa, IL", "Israel"], ["Naperville, IL", "United States"], ["Utrecht, NL", "Netherlands"], ["US-CA-San Francisco", "United States"], ["CAN-ON-Toronto", "Canada"], ["Charlotte, NC 28211", "United States"], ["Armenia, Yerevan", "Armenia"],
+    ["Remote (U.S.)", "United States"], ["San Mateo, CA United States", "United States"], ["Albuquerque, New Mexico", "United States"], ["Türkiye, Remote", "Türkiye"], ["Hong Kong SAR", "Hong Kong"],
+  ])("%s is in %s", (where, country) => expect(countriesIn(where)).toEqual([country]));
+  it.each([["Remote, CA"], ["Remote, IN"], ["Savannah, Georgia"], ["Cambridge"], ["London, New York"], ["San Francisco, CA, London, UK"], ["Ontario, CA"], ["Tampa, FL or Toronto, ON"]])("%s may be in two", (where) => expect(countriesIn(where)).toHaveLength(2));
+  it("names countries by their short forms and adjectives, and not by look-alikes", () => {
+    expect(countriesNamed("Do you have a German work permit?")).toEqual(["Germany"]);
+    expect(countriesNamed("Are you a Canadian citizen or a US person?").sort()).toEqual(["Canada", "United States"]);
+    expect(countriesNamed("Do you speak German?")).toEqual([]);
+    expect(countriesNamed("Will you need us to sponsor you?")).toEqual([]);
+    expect(countriesNamed("Bank of America, New Mexico, Latin America")).toEqual([]);
+    expect(countriesNamed("North Korea")).toEqual(["North Korea"]);
+  });
+});

@@ -42,6 +42,18 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- Questions about the right to work are read in code (`src/forms/workRights.ts`)
+  and answered from the profile before a model is asked. The country comes from
+  the question, else the posting's places (states, provinces, cities and codes
+  told apart: Vienna, VA is not Austria), else the form's other questions. With
+  several countries it is answered only when the answer is the same in each.
+  Otherwise the form waits with one short question that names them.
+- Wrong answers that could get through before are closed: "authorized without
+  current or future sponsorship" for someone who needs it later, "can you work
+  without sponsorship", a posting in both Canada and the United States read as
+  Canadian, and a profile listing "US" counted as allowed in Australia.
+- An optional question the profile does not settle is left blank and no longer
+  holds the form. So is an optional month when only the year is known.
 - `add` reads more kinds of links. A short link (`grnh.se` and others) is
   followed to the real posting, a European Lever link is read from Lever's own
   API, and a Greenhouse job linked on a company's own site gets its title,

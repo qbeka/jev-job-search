@@ -16,13 +16,17 @@ const SOFTWARE_TITLE = /software|developer|programm|full[- ]stack|backend|fronte
 
 const FRENCH_TITLE = /\b(stagiaire|technicien|développeur|developpeur|ingénieur|ingenieur|stage\b|alternance|poste)\b/i;
 
+/** Postal codes, city names and written-out names, also used to place a location by its parts (countries.ts). */
+export const US_STATE_CODE = new Set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR".split(" "));
+export const CA_PROVINCE_CODE = new Set("AB BC MB NB NL NS NT NU ON PE QC SK YT".split(" "));
+export const CA_CITY = /\b(?:toronto|vancouver|montr[eé]al|calgary|edmonton|ottawa|waterloo|kitchener|victoria|winnipeg|halifax|qu[eé]bec|mississauga|burnaby|markham|brampton|oakville|guelph|kanata|gatineau|laval|saskatoon|regina|fredericton|moncton|st\.? john['’]s|charlottetown|richmond hill|sherbrooke)(?!\p{L})/iu;
 const US_STATE = /\b(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/;
-const US_CITY = /united states|\bUSA?\b|\bSF\b|\bNYC\b|\bLA\b|new york|san francisco|south san francisco|seattle|austin|boston|chicago|los angeles|bay area|palo alto|menlo park|mountain view|sunnyvale|san jose|redwood city|san mateo|santa clara|cupertino|oakland|berkeley|denver|atlanta|dallas|houston|miami|washington|arlington|bellevue|redmond|kirkland|portland|phoenix|philadelphia|pittsburgh|detroit|minneapolis|salt lake|las vegas|san diego|irvine|raleigh|durham|charlotte|nashville|columbus|cambridge, ma|jersey city|brooklyn|manhattan/i;
+export const US_CITY = /united states|\bUSA?\b|\bSF\b|\bNYC\b|\bLA\b|new york|san francisco|south san francisco|seattle|austin|boston|chicago|los angeles|bay area|palo alto|menlo park|mountain view|sunnyvale|san jose|redwood city|san mateo|santa clara|cupertino|oakland|berkeley|denver|atlanta|dallas|houston|miami|washington|arlington|bellevue|redmond|kirkland|portland|phoenix|philadelphia|pittsburgh|detroit|minneapolis|salt lake|las vegas|san diego|irvine|raleigh|durham|charlotte|nashville|columbus|cambridge, ma|jersey city|brooklyn|manhattan/i;
 const CA_PROVINCE = /\b(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b|\bCanada\b|Toronto|Vancouver|Montreal|Montréal|Calgary|Edmonton|Ottawa|Waterloo|Kitchener|Victoria|Winnipeg|Halifax|Québec|Quebec|Mississauga|Burnaby|Markham/i;
 
 /** States and provinces written out: "North Carolina", "Fort Worth, Texas". Georgia is left to its cities, since it is also a country. */
-const US_STATE_NAME = /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i;
-const CA_PROVINCE_NAME = /\b(alberta|british columbia|manitoba|new brunswick|newfoundland|nova scotia|ontario(?!,? (?:ca|california)\b)|prince edward island|saskatchewan)\b/i;
+export const US_STATE_NAME = /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i;
+export const CA_PROVINCE_NAME = /\b(alberta|british columbia|manitoba|new brunswick|newfoundland|nova scotia|ontario(?!,? (?:ca|california)\b)|prince edward island|saskatchewan)\b/i;
 
 export type LocationTier = "vancouver" | "canada" | "remote" | "us" | "international" | "unclear";
 
