@@ -37,7 +37,8 @@ import { openExternal, storeWords } from "./util/platform.js";
 import { askPassword } from "./accounts/ask.js";
 import { connect as connectGmail, disconnect as disconnectGmail, loadGmail } from "./mail/gmail.js";
 import { installRedaction } from "./util/redact.js";
-import { discover } from "./discover.js";
+import { discover, readBoardsAhead } from "./discover.js";
+import { saveSnapshot } from "./sources/boardSnapshot.js";
 import { formatChecks, isReadyToRun, nextStep, runChecks } from "./doctor.js";
 import { JevClient } from "./jev/client.js";
 import { loadKnowledge, shareKnowledge } from "./knowledge/sites.js";
@@ -85,6 +86,15 @@ program
     console.log(`${summary.queued} queued (score ≥ ${DISCOVER.applyThreshold}), ${summary.belowThreshold} below threshold, ${summary.skippedByJev} skipped by JEV.`);
     console.log(`JEV: ${summary.jevCalls} calls, $${summary.jevCostUsd.toFixed(4)}.\n`);
     printTable(top);
+  });
+
+program
+  .command("read-boards <file>")
+  .description("Read every company board once into a file that searches use when JEV_BOARDS_FILE names it (for a host that searches for many people)")
+  .action(async (file: string) => {
+    const s = await readBoardsAhead();
+    saveSnapshot(file, s);
+    console.log(JSON.stringify({ boards: Object.keys(s.boards).length, postings: Object.values(s.boards).reduce((n, l) => n + l.length, 0) }));
   });
 
 program

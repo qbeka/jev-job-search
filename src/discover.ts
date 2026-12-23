@@ -29,9 +29,7 @@ import { loadRows, saveRows, upsertEntries } from "./log/csv.js";
 import { usStatus, type Profile } from "./profile/schema.js";
 import type { Answer } from "./jev/types.js";
 import { KeyedCache } from "./util/cache.js";
-import { fetchAshbyBoard } from "./sources/ats/ashby.js";
-import { fetchGreenhouseBoard } from "./sources/ats/greenhouse.js";
-import { fetchLeverBoard } from "./sources/ats/lever.js";
+import { boardKey, fetchBoard, loadSnapshot, takeSnapshot, type BoardSnapshot } from "./sources/boardSnapshot.js";
 import { boardsFromJobs, COUNTRY_SEED_BOARDS, GLOBAL_SEED_BOARDS, SEED_BOARDS, type Board } from "./sources/companies.js";
 import { fetchReadmeSources } from "./sources/githubReadme.js";
 import { fetchSimplify } from "./sources/simplify.js";
@@ -204,12 +202,10 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
     log(`[sources] polling ${boards.length} company boards`);
     // Each board's postings are filtered the moment they arrive, so only the early-career ones stay in memory.
     // Holding every board's full list (descriptions and all) until the last one returned needed over 500 MB.
-    const results = await mapLimit(boards, DISCOVER.fetchConcurrency, async (b: Board) => {
-      const all = await (b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company)
-        : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company)
-        : fetchAshbyBoard(b.slug, b.company));
-      return all.filter((j) => worthKeeping(j, opts.gradYear, homes));
-    });
+    const taken = loadSnapshot(process.env.JEV_BOARDS_FILE);
+    if (taken) log(`[sources] ${boards.filter((b) => taken.boards[boardKey(b)]).length} of them were read ahead`);
+    const results = await mapLimit(boards, DISCOVER.fetchConcurrency, async (b: Board) =>
+      (taken?.boards[boardKey(b)] ?? (await fetchBoard(b))).filter((j) => worthKeeping(j, opts.gradYear, homes)));
     let fromBoards = 0;
     results.forEach((r) => {
       if (!r.ok) return;
@@ -219,6 +215,18 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
     log(`[sources] boards contributed ${fromBoards} early-career postings`);
   }
   return dedupe(jobs);
+}
+
+/** True for a posting that some search could keep, whoever it is for: worthKeeping with every graduation year and every country. */
+export const worthKeepingForSomeone = (job: Job): boolean =>
+  isEarlyCareerTitle(job.title) || /\b20[2-3]\d\b/.test(job.title) || isEarlyByText(job.title, job.description, DISCOVER.home.textMaxYears);
+
+/** Reads every board any search could read, once, for JEV_BOARDS_FILE. */
+export async function readBoardsAhead(): Promise<BoardSnapshot> {
+  const [simplify, readmes, jobsWithPay] = await Promise.all([fetchSimplify().catch(() => [] as Job[]), fetchReadmeSources(), fetchJobsWithPay([]).catch(() => [] as Job[])]);
+  const jobs = [...simplify, ...readmes, ...jobsWithPay];
+  await resolveShortLinks(jobs, {});
+  return takeSnapshot(boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...Object.values(COUNTRY_SEED_BOARDS).flat()]), worthKeepingForSomeone);
 }
 
 /** What a search decided about one posting. */

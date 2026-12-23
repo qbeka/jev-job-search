@@ -147,6 +147,8 @@ function envCount(name: string, fallback: number, lo = 1, hi = 8): number {
 export const DISCOVER = {
   /** Only postings this fresh are considered. */
   maxAgeDays: 14,
+  /** Company boards read ahead of time by a host (JEV_BOARDS_FILE, see sources/boardSnapshot.ts) count for this long. */
+  snapshotMaxAgeMs: 12 * 60 * 60_000,
   /** Concurrency for board and description fetches (JEV_FETCH_CONCURRENCY raises it on a machine with bandwidth to spare). */
   fetchConcurrency: envCount("JEV_FETCH_CONCURRENCY", 8, 1, 32),
   /** Concurrency for JEV rating calls (JEV_RATE_CONCURRENCY; mind the provider's rate limit). */
@@ -772,12 +774,12 @@ export const RUN = {
   waitingExpiryHours: 12,
   /** How long an abandoned fill is given to stop before its form is tried again. */
   abortGraceMs: 5_000,
-  /** How many times a form is opened and filled when values did not land. The second go comes when the other forms are done, with the window to itself. */
-  fillAttempts: 2,
+  /** How many times a form is opened and filled when values did not land. The second go comes when the other forms are done, with the window to itself. JEV_FILL_ATTEMPTS=1 where the person is watching and takes over at once. */
+  fillAttempts: envCount("JEV_FILL_ATTEMPTS", 2, 1, 2),
   /** How much of a page's own text `inspect --text` prints. */
   inspectChars: 12_000,
-  /** How many times the writer is asked about one page: once, then again with what did not land and why, as long as a round changes something. */
-  resolveRounds: 3,
+  /** How many times the writer is asked about one page: once, then again with what did not land and why, as long as a round changes something (JEV_RESOLVE_ROUNDS). */
+  resolveRounds: envCount("JEV_RESOLVE_ROUNDS", 3, 1, 3),
   /** How many times a page whose Next did not move the form is put right, or pressed again, before the form is left for the person. */
   nextRetries: 2,
   /** Longest one form may take to open and fill. A page that never settles is recorded as blocked instead of holding up the run. */
