@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { writerBackend, writerModel, writerName } from "../src/config.js";
 import { apiCostUsd, codexArgs, codexPrompt } from "../src/answers/resolve.js";
 
@@ -26,8 +26,8 @@ describe("how Claude is reached", () => {
     expect(writerBackend()).toBe("claude-code");
   });
   it("prices an API call from its token counts", () => {
-    expect(apiCostUsd({ input_tokens: 1_000_000 })).toBeCloseTo(3, 5);
-    expect(apiCostUsd({ cache_read_input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(0.3 + 1.5, 5);
+    expect(apiCostUsd({ input_tokens: 1_000_000 })).toBeCloseTo(2, 5);
+    expect(apiCostUsd({ cache_read_input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(0.1 + 1, 5);
     expect(apiCostUsd({})).toBe(0);
   });
 });
@@ -192,5 +192,54 @@ describe("another writer, when the person names one", () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe("a Claude API call that doesn't go through at once", () => {
+  const good = { content: [{ type: "text", text: "done" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+  const run = async (replies: [number, unknown][]) => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const sent: { output_config?: { effort: string }; max_tokens: number }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      const [status, body] = replies[Math.min(sent.length, replies.length) - 1]!;
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+    process.env.ANTHROPIC_API_KEY = ["sk", "ant", "test"].join("-");
+    process.env.WRITER_BACKEND = "api";
+    try {
+      const { askWriter } = await import("../src/answers/resolve.js");
+      const answer = askWriter("hello", "x").then((text) => ({ text, error: "" }), (e: Error) => ({ text: "", error: e.message }));
+      await vi.runAllTimersAsync();
+      return { ...(await answer), sent };
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = realFetch;
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.WRITER_BACKEND;
+    }
+  };
+  it("names the effort, and leaves room to think", async () => {
+    const r = await run([[200, good]]);
+    expect(r.sent[0]?.output_config).toEqual({ effort: "low" });
+    expect(r.sent[0]?.max_tokens).toBeGreaterThan(8_000);
+  });
+  it("asks a busy API again, but not for ever", async () => {
+    expect((await run([[529, {}], [200, good]])).text).toBe("done");
+    const never = await run([[529, {}]]);
+    expect(never.sent).toHaveLength(3);
+    expect(never.error).toMatch(/529/);
+  });
+  it("does not repeat a request that was wrong", async () => {
+    expect((await run([[401, { error: { message: "invalid x-api-key" } }]])).sent).toHaveLength(1);
+  });
+  it("asks an older model without the effort it refuses", async () => {
+    const r = await run([[400, { error: { message: "This model does not support the effort parameter." } }], [200, good]]);
+    expect(r.text).toBe("done");
+    expect(r.sent[1]?.output_config).toBeUndefined();
+  });
+  it("never hands over half an answer", async () => {
+    expect((await run([[200, { ...good, stop_reason: "max_tokens" }]])).error).toMatch(/cut off/);
   });
 });
