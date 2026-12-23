@@ -3,6 +3,7 @@
  * responses, and a small concurrency limiter. Everything that reads the
  * web goes through here.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -28,6 +29,10 @@ export class HttpError extends Error {
   }
 }
 
+const limit = new AsyncLocalStorage<number>();
+/** Every GET made inside `fn` gives up after `ms`, unless it names a timeout of its own. */
+export const withinMs = <T>(ms: number, fn: () => Promise<T>): Promise<T> => limit.run(ms, fn);
+
 export async function getText(url: string, opts: GetOptions = {}): Promise<string> {
   const cacheMs = opts.cacheMs ?? 0;
   const cacheFile = cacheMs > 0 ? path.join(PATHS.cache, "http", createHash("sha1").update(url).digest("hex")) : null;
@@ -44,7 +49,7 @@ export async function getText(url: string, opts: GetOptions = {}): Promise<strin
   // to wait for Node ends the whole search without a word. The wait itself has to end.
   let timer: NodeJS.Timeout | undefined;
   const tooLong = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { controller.abort(); reject(new Error(`GET ${url} timed out`)); }, opts.timeoutMs ?? DISCOVER.fetchTimeoutMs);
+    timer = setTimeout(() => { controller.abort(); reject(new Error(`GET ${url} timed out`)); }, opts.timeoutMs ?? limit.getStore() ?? DISCOVER.fetchTimeoutMs);
   });
   const read = async () => {
     const res = await fetch(url, {

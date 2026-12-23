@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { DISCOVER, JEV } from "../config.js";
 import type { Job } from "../jobs/normalize.js";
-import { mapLimit } from "../util/http.js";
+import { HttpError, mapLimit, withinMs } from "../util/http.js";
 import { fetchAshbyBoard } from "./ats/ashby.js";
 import { fetchGreenhouseBoard } from "./ats/greenhouse.js";
 import { fetchLeverBoard } from "./ats/lever.js";
@@ -20,12 +20,27 @@ export const boardKey = (b: Pick<Board, "ats" | "slug">): string => `${b.ats}:${
 export const fetchBoard = (b: Board): Promise<Job[]> =>
   b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company) : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company) : fetchAshbyBoard(b.slug, b.company);
 
-/** Reads every board and keeps the postings `keep` lets through. A board that did not answer is left out, so a search still tries it. */
+/** A board that is gone is kept as empty. */
+const gone = (e: unknown): boolean => e instanceof HttpError && (e.status === 404 || e.status === 410);
+
+/**
+ * Reads every board and keeps the postings `keep` lets through. The largest ones can time out while all are read at
+ * once, so what failed is read again, a few at a time and with longer to answer. A board that still did not answer is
+ * left out, so a search tries it itself.
+ */
 export async function takeSnapshot(boards: Board[], keep: (job: Job) => boolean, read: (b: Board) => Promise<Job[]> = fetchBoard): Promise<BoardSnapshot> {
   const out: BoardSnapshot = { at: Date.now(), boards: {} };
-  const results = await mapLimit(boards, DISCOVER.fetchConcurrency, async (b) =>
-    (await read(b)).filter(keep).map((j) => ({ ...j, ...(j.description ? { description: j.description.slice(0, JEV.maxDescriptionChars) } : {}) })));
-  results.forEach((r, i) => { if (r.ok) out.boards[boardKey(boards[i]!)] = r.value; });
+  const pass = async (some: Board[], atOnce: number): Promise<Board[]> => {
+    const results = await mapLimit(some, atOnce, async (b) =>
+      (await read(b)).filter(keep).map((j) => ({ ...j, ...(j.description ? { description: j.description.slice(0, JEV.maxDescriptionChars) } : {}) })));
+    return some.filter((b, i) => {
+      const r = results[i]!;
+      if (r.ok || gone(r.error)) out.boards[boardKey(b)] = r.ok ? r.value : [];
+      return !r.ok && !gone(r.error);
+    });
+  };
+  const failed = await pass(boards, DISCOVER.fetchConcurrency);
+  if (failed.length) await withinMs(DISCOVER.fetchTimeoutMs * 4, () => pass(failed, 3));
   return out;
 }
 
