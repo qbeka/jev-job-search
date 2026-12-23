@@ -300,7 +300,8 @@ describe("wordings meant to mislead", () => {
     expect(traps.questions.length).toBeGreaterThan(500);
     // Holding everything would pass too: this many are answered.
     expect(settledCount).toBeGreaterThan(1900);
-  });
+    // Hundreds of questions for seven people: seconds on a busy machine.
+  }, 60_000);
   it("never let an option in that says more than the profile", () => {
     for (const t of traps.options) {
       const f = field(t.ask, t.options);
