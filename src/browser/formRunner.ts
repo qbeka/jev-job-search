@@ -9,7 +9,7 @@ import path from "node:path";
 import { BROWSER, FORM, MEMORY, RUN } from "../config.js";
 import { isApplicationForm, type DumpedField, type FieldsDump, type FillPlan } from "../forms/fields.js";
 import { noPlace } from "../forms/region.js";
-import { gateAnswer, hasChoosableOptions, mapForm } from "../forms/mapForm.js";
+import { gateAnswer, hasChoosableOptions, mapForm, settledRights } from "../forms/mapForm.js";
 import { decidePageState, gateBefore, noFormNext } from "../forms/pageState.js";
 import type { JevClient } from "../jev/client.js";
 import { applyUrlFor, greenhouseFallbackUrl, leftPosting, type Job } from "../jobs/normalize.js";
@@ -617,7 +617,15 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       return f && (f.kind === "checkbox" || f.kind === "radio") && f.section && f.section !== label ? `${f.section} / ${label}` : label;
     };
     const filled = plan.fields.map((f, i) => ({ label: withQuestion(f.selector, f.label), value: before[i] ?? "" })).filter((f) => f.value && f.label);
-    const openFields = [...open.values()];
+    // What the profile settles about the right to work goes in as it is: neither the memory nor the writer is asked.
+    const rights = new Map<string, string>();
+    if (entry) for (const o of open.values()) {
+      const f = dumped(o.selector);
+      const settled = f ? settledRights({ ...f, options: o.options.map((label) => ({ value: label, label })) }, profile, entry.job as unknown as Job, d.fields) : null;
+      if (settled) rights.set(o.selector, settled.label);
+    }
+    for (const [selector, value] of rights) filled.push({ label: dumped(selector)?.label ?? "", value });
+    const openFields = [...open.values()].filter((o) => !rights.has(o.selector));
     const company = entry?.job.company ?? r.company;
     const own = entry?.answers ?? [];
     const fingerprint = contextFingerprint(profile);
@@ -657,14 +665,18 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     if (entry) {
       const refused = resolution.answers.flatMap((a) => {
         const field = dumped(a.selector);
-        const why = field ? gateAnswer(field, a.value, profile, entry.job as unknown as Job) : null;
-        return why ? [{ selector: a.selector, why: `${field?.label.slice(0, 60) ?? a.selector}: ${why}` }] : [];
+        const why = field ? gateAnswer(field, a.value, profile, entry.job as unknown as Job, d.fields) : null;
+        return why ? [{ selector: a.selector, required: !!field?.required, why: `${field?.label.slice(0, 60) ?? a.selector}: ${why}` }] : [];
       });
       if (refused.length) {
         const dropped = new Set(refused.map((x) => x.selector));
-        resolution = { ...resolution, verdict: "needs_review", reason: [resolution.reason, ...refused.map((x) => x.why)].filter(Boolean).join(" "), answers: resolution.answers.filter((a) => !dropped.has(a.selector)) };
+        const answers = resolution.answers.filter((a) => !dropped.has(a.selector));
+        // An optional question is left blank, which is true. Only a required one waits for the person.
+        const holding = refused.filter((x) => x.required);
+        resolution = holding.length ? { ...resolution, verdict: "needs_review", reason: [resolution.reason, ...holding.map((x) => x.why)].filter(Boolean).join(" "), answers } : { ...resolution, answers };
       }
     }
+    resolution = { ...resolution, answers: [...resolution.answers.filter((a) => !rights.has(a.selector)), ...[...rights].map(([selector, value]) => ({ selector, value, reusable: false }))] };
     const fills: Fill[] = resolution.answers
       .map((a) => ({ selector: a.selector, kind: open.get(a.selector)?.kind ?? "text", value: a.value }))
       .filter((f) => !(f.kind === "checkbox" && !/^(true|yes|1|on|checked)$/i.test(f.value)));

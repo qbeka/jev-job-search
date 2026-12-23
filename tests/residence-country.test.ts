@@ -12,7 +12,7 @@ const inCanada = example;
 const inUs: Profile = {
   ...example,
   address: { ...example.address, city: "Boston", region: "Massachusetts", regionCode: "MA", postalCode: "02115", country: "United States", countryCode: "US" },
-  workAuthorization: { ...example.workAuthorization, authorizedCountries: [], authorizedWithSponsorshipLater: ["United States"] },
+  workAuthorization: { ...example.workAuthorization, citizenships: ["India"], authorizedCountries: [], authorizedWithSponsorshipLater: ["United States"] },
 };
 
 const job = (locations: string[]): Job => ({ id: "j", source: "t", company: "Acme", title: "Software Engineer Intern", url: "https://x", ats: "ashby", locations, postedAt: null, terms: [], sponsorship: "unknown", degrees: [], category: null });
@@ -20,7 +20,7 @@ const field = (over: Partial<DumpedField>): DumpedField => ({ id: "f0", widget: 
 const yesNo = [{ value: "1", label: "Yes" }, { value: "0", label: "No" }];
 const pick = (choice: string) => ({ type: "choice", choice, confidence: 0.95, probabilities: {} }) as never;
 
-/** A posting listed in Canada and the United States reads as Canadian. */
+/** A posting listed in Canada and the United States: either may be meant. */
 const canadaAndUs = job(["Toronto, ON", "San Francisco, CA"]);
 const usOnly = job(["New York, NY"]);
 const authQ = field({ kind: "radio", label: "Are you authorized to work in the country you currently reside in?", options: yesNo, required: true });
@@ -71,8 +71,9 @@ describe("a question about the country the candidate lives in", () => {
   });
 
   it("does not read a permanent resident status as a place", () => {
-    expect(countryOf("Are you a citizen or permanent resident of the country of this job?", canadaAndUs, inUs)).toBe("Canada");
-    expect(countryOf("Do you hold permanent residence in the country of this job?", canadaAndUs, inUs)).toBe("Canada");
+    expect(countryOf("Are you a citizen or permanent resident of the country of this job?", job(["Toronto, ON"]), inUs)).toBe("Canada");
+    expect(countryOf("Do you hold permanent residence in the country of this job?", job(["Toronto, ON"]), inUs)).toBe("Canada");
+    expect(countryOf("Are you authorized to work in the country of this job?", canadaAndUs, inUs)).toBeNull();
   });
 
   it("names the country of residence from the address, by name or by code", () => {
@@ -109,7 +110,11 @@ describe("a question that names a country outside North America", () => {
     expect(gateAnswer(right, "No", inCanada, uk)).toBeNull();
     expect(gateAnswer(visa, "Yes", inCanada, uk)).toBeNull();
     expect(gateAnswer(right, "Yes", inCanada, uk)).toMatch(/says No for United Kingdom/);
-    expect(gateAnswer(right, "Yes", listed(["UK"]), uk)).toBeNull();
+    // A right to work there is not said to be a permanent one, unless it comes with the passport.
+    expect(gateAnswer(right, "Yes", listed(["UK"]), uk)).toMatch(/yours/);
+    const british = listed(["UK"]);
+    expect(gateAnswer(right, "Yes", { ...british, workAuthorization: { ...british.workAuthorization, citizenships: ["UK"] } }, uk)).toBeNull();
+    expect(gateAnswer({ ...right, label: "Do you have the right to work in the UK?" }, "Yes", listed(["UK"]), uk)).toBeNull();
     expect(gateAnswer(visa, "No", listed(["UK"]), uk)).toBeNull();
   });
 

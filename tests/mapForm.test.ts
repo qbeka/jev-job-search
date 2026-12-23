@@ -87,10 +87,11 @@ describe("questionsFor", () => {
     const auth = field({ kind: "select", label: "Are you legally authorized to work in the United States?", options: yesNo, required: true });
     // The example profile is authorized in Canada only.
     expect(planField(auth, pick("o1"), profile, us)).toMatchObject({ action: "fill", optionLabel: "No" });
-    expect(planField(auth, pick("o0"), profile, us)).toMatchObject({ action: "review" });
+    // JEV leaning the wrong way changes nothing: the profile settles it.
+    expect(planField(auth, pick("o0"), profile, us)).toMatchObject({ action: "fill", optionLabel: "No", confidence: 1 });
     const sponsor = field({ kind: "radio", label: "Will you now or in the future require sponsorship?", options: yesNo, required: true });
     expect(planField(sponsor, pick("o0"), profile, us)).toMatchObject({ action: "fill", optionLabel: "Yes" });
-    expect(planField(sponsor, pick("o0"), profile, ca)).toMatchObject({ action: "review" });
+    expect(planField(sponsor, pick("o0"), profile, ca)).toMatchObject({ action: "fill", optionLabel: "No" });
     // A question that names no country, on a posting whose country is unclear, is the person's.
     const vague = field({ kind: "select", label: "Are you legally authorized to work in the country of this job?", options: yesNo, required: true });
     expect(planField(vague, pick("o0"), profile, job(["Remote"]))).toMatchObject({ action: "review" });
@@ -206,7 +207,9 @@ describe("educationDatePlan", () => {
   });
   it("with only years in the profile, gives the year and leaves a month select to the candidate", () => {
     const yearsOnly = { ...profile, education: [{ ...profile.education[0]!, startMonth: undefined, gradMonth: undefined }] } as typeof profile;
-    expect(educationDatePlan(field({ id: "m", kind: "select", label: "Start Date", options: months }), [school, degree], yearsOnly)).toMatchObject({ action: "review", value: null });
+    expect(educationDatePlan(field({ id: "m", kind: "select", label: "Start Date", options: months, required: true }), [school, degree], yearsOnly)).toMatchObject({ action: "review", value: null });
+    // An optional month holds nothing.
+    expect(educationDatePlan(field({ id: "m", kind: "select", label: "Start Date", options: months }), [school, degree], yearsOnly)).toMatchObject({ action: "skip", value: null });
     expect(educationDatePlan(field({ id: "y", kind: "select", label: "Start Date", options: years }), [school, degree], yearsOnly)).toMatchObject({ action: "fill", value: "2024" });
     expect(valueFor(yearsOnly, "graduation_date")).toBe("2027");
     expect(valueFor(yearsOnly, "graduation_month")).toBeNull();
