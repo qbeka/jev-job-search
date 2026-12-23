@@ -42,6 +42,24 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- `add` reads more kinds of links. A short link (`grnh.se` and others) is
+  followed to the real posting, a European Lever link is read from Lever's own
+  API, and a Greenhouse job linked on a company's own site gets its title,
+  employer, place and form from the company's Greenhouse board.
+- A Greenhouse posting with no publishing date was left out of its board and read
+  from its page without its employer. It is now read like the others.
+- Teamtailor, Recruitee and Breezy forms are opened on their own page. Before,
+  a Recruitee form could count as ready with only the resume in it.
+- A posting that was taken down and sent to the board's list of jobs is reported
+  as closed. Before, the tool could open the form of another job on that list.
+- A robot check is no longer read as a job. When one, or a data notice (Jobvite),
+  stands before the form, the reason says so.
+- A question marked "* Required" counts as required, yes and no boxes carry their
+  question (JazzHR), and questions that share a fieldset keep their own words
+  (Pinpoint).
+- Dropdowns built with React 16 are read and set. A degree's "Start date year" gets
+  the start year from your profile, and "eligible to work in the United States or
+  Canada" is answered as a question about either.
 - A web request that stalled for good could end a whole search without a word. It
   now times out like any other.
 - "Senior Software Engineer I" and "Principal Software Engineer 1" are no longer

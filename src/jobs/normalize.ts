@@ -190,6 +190,42 @@ export function greenhouseFallbackUrl(job: Pick<Job, "url" | "ats" | "source">):
   return id && slug ? greenhouseEmbedUrl(slug, id) : null;
 }
 
+/**
+ * Boards that give each employer a host of its own and keep the form at a fixed address under the posting.
+ * Their posting pages show part of the form, or open it over the page, so the form's own page is used.
+ */
+const FORM_PAGES: { host: string; posting: RegExp; form: string }[] = [
+  { host: "teamtailor.com", posting: /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?jobs\/\d[^/]*/i, form: "/applications/new" },
+  { host: "recruitee.com", posting: /^\/(?:l\/[a-z-]+\/)?o\/[^/]+/i, form: "/c/new" },
+  { host: "breezy.hr", posting: /^\/p\/[^/]+/i, form: "/apply" },
+];
+
+/** The form's own page on one of those boards, or null for a link anywhere else. */
+function hostedFormUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const board = FORM_PAGES.find((b) => hostIs(u.hostname, b.host));
+    const posting = board?.posting.exec(u.pathname)?.[0];
+    return board && posting ? `${u.origin}${posting}${board.form}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when a link to a posting ended on the board's front page or its list of jobs: what a board does once the job is gone. */
+export function leftPosting(asked: string, landed: string): boolean {
+  try {
+    const from = new URL(asked);
+    const to = new URL(landed);
+    const steps = (u: URL) => u.pathname.split("/").filter(Boolean);
+    if (from.hostname !== to.hostname || steps(from).length < 2 || to.search) return false;
+    const end = steps(to);
+    return end.length === 0 || (end.length === 1 && /^(jobs?|careers?|openings?|positions?|vacancies|o|p)$/i.test(end[0] as string));
+  } catch {
+    return false;
+  }
+}
+
 export function applyUrlFor(job: Pick<Job, "url" | "ats">): string {
   if (job.ats === "greenhouse") {
     const slug = /greenhouse\.io\/(?:embed\/job_app\?for=)?([a-z0-9_-]+)/i.exec(job.url)?.[1] ?? /[?&]for=([a-z0-9_-]+)/i.exec(job.url)?.[1];
@@ -198,7 +234,7 @@ export function applyUrlFor(job: Pick<Job, "url" | "ats">): string {
     return job.url;
   }
   if (job.ats === "lever") {
-    const m = /^(https:\/\/jobs\.lever\.co\/[^/]+\/[0-9a-f-]{36})/i.exec(job.url);
+    const m = /^(https:\/\/jobs\.(?:eu\.)?lever\.co\/[^/]+\/[0-9a-f-]{36})/i.exec(job.url);
     return m ? `${m[1]}/apply` : job.url;
   }
   if (job.ats === "ashby") {
@@ -207,5 +243,5 @@ export function applyUrlFor(job: Pick<Job, "url" | "ats">): string {
   }
   // Workday: straight to the application, past the choice between "autofill" and "apply manually".
   if (job.ats === "workday" && workday.tenantOf(job.url)) return workday.applicationUrl(job.url);
-  return job.url;
+  return hostedFormUrl(job.url) ?? job.url;
 }

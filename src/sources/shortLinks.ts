@@ -9,7 +9,7 @@ import { atsFromUrl, hostIs, jobId, type Job } from "../jobs/normalize.js";
 import { KeyedCache } from "../util/cache.js";
 import { mapLimit } from "../util/http.js";
 
-const isShort = (url: string): boolean => {
+export const isShort = (url: string): boolean => {
   try {
     const h = new URL(url).hostname.toLowerCase();
     return DISCOVER.shortLinkHosts.some((d) => hostIs(h, d));

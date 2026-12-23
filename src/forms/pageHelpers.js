@@ -68,7 +68,8 @@
   //   "search": a search box with results (Ashby schools and locations). onSearch + results + onSelect.
   // For anything else these return null and the runner opens the dropdown with real clicks.
   const adapter = (el) => {
-    const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    // React 16 and older keep the same thing under another name (Pinpoint).
+    const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
     let f = key ? el[key] : null;
     if (!f) return null;
     // The node may hold the previous render's fiber; the live tree is the one its root points at.
@@ -401,6 +402,15 @@
     showsFile(name) {
       return (document.body.innerText || "").includes(name) || [...document.querySelectorAll("input[type=file]")].some((i) => i.files && [...i.files].some((f) => f.name === name));
     },
+    /** True when the box around a file input, and no other file input, shows this file: a box that swapped its input for an empty one once it took the file. */
+    holdsFile(sel, name) {
+      let c = q(sel);
+      for (let depth = 0; c && c !== document.body && depth < 7; depth++, c = c.parentElement) {
+        if (c.querySelectorAll("input[type=file]").length > 1) return false;
+        if ((c.innerText || "").includes(name)) return true;
+      }
+      return false;
+    },
     blur() {
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     },
@@ -408,7 +418,10 @@
       return [...document.querySelectorAll('[aria-invalid="true"], [class*="error" i]')].filter(visible).map(text).filter((t) => t && t.length < 200).slice(0, 20);
     },
     pageText() {
-      return document.body ? document.body.innerText : "";
+      const words = document.body ? document.body.innerText : "";
+      // A robot check drawn in a frame leaves the page itself without a word.
+      const guard = !words.trim() && [...document.querySelectorAll("iframe[src]")].some((f) => /captcha-delivery\.com|challenges\.cloudflare\.com|hcaptcha\.com|recaptcha/i.test(f.src));
+      return guard ? "Verify you are human" : words;
     },
     controlCount() {
       return document.readyState !== "loading" ? document.querySelectorAll("input, select, textarea").length : -1;

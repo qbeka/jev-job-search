@@ -188,8 +188,13 @@ export const DISCOVER = {
   /** ...but never one scoring under this. */
   fallbackMinScore: 0.15,
   /** Link shorteners some lists put in front of every job. Followed by redirect only, to find the real posting. */
-  shortLinkHosts: ["go.vansh.nyc"],
+  shortLinkHosts: ["go.vansh.nyc", "grnh.se", "bit.ly", "tinyurl.com", "t.co", "ow.ly", "rebrand.ly", "buff.ly"],
   shortLinkTimeoutMs: 5000,
+  /**
+   * Employers whose Greenhouse board is not named after their site. Any other board is found by trying the names
+   * the site's address suggests, and each is checked against the posting's own number before it is believed.
+   */
+  greenhouseBoardOf: { "hudsonrivertrading.com": "wehrtyou", "optiver.com": "optiverus" } as Record<string, string>,
   /**
    * Careers sites known to need an account or a login before the form, by hostname fragment.
    * Jobs there are skipped before rating. Sites the apply run finds walled are remembered in

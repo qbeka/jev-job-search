@@ -18,11 +18,27 @@ export type PageState = {
   requiresCoverLetter: number;
 };
 
+/** What a page says when a site's guard stands in front of it. Only a short page counts: a real posting may mention any of these. */
+const WALL = /you have been blocked|verify(?:ing)? (?:that )?you are (?:a )?human|are you a robot|checking your browser|enable javascript and cookies to continue|performing security verification|press (?:and|&) hold|unusual (?:traffic|activity) from your/i;
+export const isWall = (pageText: string): boolean => pageText.length < 1500 && WALL.test(pageText);
+
+/**
+ * What stands between a posting and its form, when it is something only the person can do. Said as it is, since
+ * trying again later changes nothing. Jobvite asks for a place of residence and a yes to its data notice first.
+ */
+export function gateBefore(state: PageState["state"], pageText: string): string | null {
+  if (state === "captcha") return "the site wants a robot check before it shows the form";
+  if (/\bdata consent\b/i.test(pageText) && /\blocation of residence\b/i.test(pageText)) return "the site wants you to accept its data notice before it shows the form";
+  return null;
+}
+
 export async function decidePageState(jev: JevClient, pageText: string, url: string, jobId = ""): Promise<PageState> {
   // What a click produced is usually at the end of a long page (a confirmation, an error, a request for a code), so a long page is shown by its start and its end.
   const flat = pageText.replace(/\s+/g, " ");
   const half = Math.floor(JEV.maxPageTextChars / 2);
   const text = flat.length <= JEV.maxPageTextChars ? flat : `${truncate(flat.slice(0, half), half)} [...] ${flat.slice(-half)}`;
+  // A site's guard is plain to see, and is never to be read as the job it stands in front of.
+  if (isWall(flat)) return { state: "captcha", confidence: 1, probabilities: { captcha: 1 }, hasApplyButton: 0, hasMorePages: 0, requiresReferences: 0, requiresCoverLetter: 0 };
   const answers = await jev.decide(
     { url, text },
     {

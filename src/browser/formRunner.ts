@@ -10,9 +10,9 @@ import { BROWSER, FORM, MEMORY, RUN } from "../config.js";
 import { isApplicationForm, type DumpedField, type FieldsDump, type FillPlan } from "../forms/fields.js";
 import { noPlace } from "../forms/region.js";
 import { gateAnswer, hasChoosableOptions, mapForm } from "../forms/mapForm.js";
-import { decidePageState, noFormNext } from "../forms/pageState.js";
+import { decidePageState, gateBefore, noFormNext } from "../forms/pageState.js";
 import type { JevClient } from "../jev/client.js";
-import { applyUrlFor, greenhouseFallbackUrl, type Job } from "../jobs/normalize.js";
+import { applyUrlFor, greenhouseFallbackUrl, leftPosting, type Job } from "../jobs/normalize.js";
 import type { Profile } from "../profile/schema.js";
 import { loadMemory, recallExact, recallForm, recallSameFields, recallSimilar, remember, saveMemory, type Recalled } from "../answers/memory.js";
 import { contextFingerprint, resolveOpenFields, type OpenField, type Resolution } from "../answers/resolve.js";
@@ -33,9 +33,19 @@ export const APPLY_BUTTON =
 
 /** Lands on the page that holds the form: the URL itself, an embedded ATS frame, or behind an Apply button. */
 async function openForm(page: Page, job: Job): Promise<FieldsDump> {
+  // A posting on the company's own site whose board is known: the board's own page for it is the form itself, with no
+  // careers site to walk through first. The site is where the form is looked for when that page has none.
+  const board = greenhouseFallbackUrl(job);
+  if (board) {
+    await goto(page, board);
+    const d = await dump(page);
+    if (isApplicationForm(d)) return d;
+  }
   await goto(page, applyUrlFor(job));
   let d = await dump(page);
-  for (let hop = 0; hop < 3 && !isApplicationForm(d); hop++) {
+  // The board sent the link to its list of jobs: an Apply button there belongs to some other job.
+  const gone = leftPosting(applyUrlFor(job), d.url);
+  for (let hop = 0; hop < 3 && !gone && !isApplicationForm(d); hop++) {
     const frame = d.frames[0];
     if (frame) {
       await goto(page, frame);
@@ -51,12 +61,6 @@ async function openForm(page: Page, job: Job): Promise<FieldsDump> {
         await install(page);
       }
     }
-    d = await dump(page);
-  }
-  // A careers page that shows the job without the form: go to the board's own form for the same posting.
-  const fallback = !isApplicationForm(d) && !d.hasPassword ? greenhouseFallbackUrl(job) : null;
-  if (fallback) {
-    await goto(page, fallback);
     d = await dump(page);
   }
   // A cookie banner laid over the form takes every click meant for a dropdown, so it is answered before the filling starts.
@@ -88,6 +92,7 @@ export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: 
     mutateSession((s) => {
       s[job.id] = { targetId: target.id, url: d.url, state: "filling", since: new Date().toISOString() };
     });
+    if (leftPosting(applyUrlFor(job), d.url)) return saveReport(blockedReport(job, "no form found, page looks like: closed", d.url, seconds()));
     // A board the tool can sign in to: the person's account is used, or made where they allowed it. Anything the
     // sign-in cannot finish with certainty comes back as what the job now waits for.
     const auth = await signInFor(page, applyUrlFor(job), { rehearsal: !!opts.dry });
@@ -105,7 +110,10 @@ export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: 
     const isForm = (x: FieldsDump) => isApplicationForm(x) || (!!auth && !x.hasPassword && x.fields.length > 0);
     if (!isForm(d) && !d.hasPassword) {
       // Job boards answer bursts with an error page. One unhurried second try settles most of them.
-      const first = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), d.url, job.id);
+      const words = await page.evaluate<string>("window.__awj.pageText()");
+      const first = await decidePageState(jev, words, d.url, job.id);
+      const gate = gateBefore(first.state, words);
+      if (gate) return saveReport(blockedReport(job, gate, d.url, seconds()));
       const again = noFormNext(first.state);
       if (again) {
         trace(`${job.company}: page looked like ${first.state}, ${again === "reopen" ? "opening it again" : "reading it again"} in ${BROWSER.retryAfterMs}ms`);
@@ -122,8 +130,9 @@ export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: 
     // A password box means a sign-in or account page. Nothing is typed into it. The job is left for the person.
     if (d.hasPassword) return saveReport(blockedReport(job, SIGN_IN_REASON, d.url, seconds()));
     if (!isForm(d)) {
-      const state = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), d.url, job.id);
-      return saveReport(blockedReport(job, `no form found, page looks like: ${state.state}`, d.url, seconds()));
+      const words = await page.evaluate<string>("window.__awj.pageText()");
+      const state = await decidePageState(jev, words, d.url, job.id);
+      return saveReport(blockedReport(job, gateBefore(state.state, words) ?? `no form found, page looks like: ${state.state}`, d.url, seconds()));
     }
     return await fillPage(page, jev, profile, job, d, { page: 1, earlier: [], started, ...(signal ? { signal } : {}) });
   } finally {
@@ -320,7 +329,11 @@ async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, 
   let out = failed;
   for (let round = 0; round < FORM.followUpRounds; round++) {
     const now = without(await dump(page), keep);
-    const { moved, fresh } = comparePages(d, now);
+    const { moved, fresh: found } = comparePages(d, now);
+    // An upload box that has taken the file and drawn itself an empty input (Teamtailor) is not a new question.
+    const names = plan.uploads.map((u) => path.basename(u.path));
+    const taken = await Promise.all(found.map(async (f) => f.kind === "file" && (await Promise.all(names.map((n) => page.awj<boolean>("holdsFile", f.selector, n)))).some(Boolean)));
+    const fresh = found.filter((_, i) => !taken[i]);
     if (moved.size) {
       const to = (selector: string) => moved.get(selector) ?? selector;
       for (const list of [d.fields, plan.fields, plan.fills, plan.drafts, plan.reviews, plan.uploads, out]) for (const f of list) f.selector = to(f.selector);

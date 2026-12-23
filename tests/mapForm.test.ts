@@ -35,6 +35,14 @@ describe("work authorization per posting country", () => {
     expect(valueForJob(profile, job(["Toronto, ON"]), "authorized_to_work")).toBe("Yes");
     expect(valueForJob(profile, job(["Austin, TX"]), "requires_sponsorship")).toBe("Yes");
   });
+  it("reads a question about either of two countries as that", () => {
+    // The example profile is authorized in Canada only.
+    const either = (label: string, value: string) => gateAnswer({ label, section: "", hint: "", kind: "radio" }, value, profile, job(["Austin, TX"]));
+    expect(either("Are you eligible to work in the United States or Canada?", "Yes")).toBeNull();
+    expect(either("Are you eligible to work in the United States or Canada?", "No")).toMatch(/does not match/);
+    expect(either("Are you authorized to work in both the United States and Canada?", "Yes")).not.toBeNull();
+    expect(either("Will you require sponsorship to work in the United States or Canada?", "No")).not.toBeNull();
+  });
 });
 
 describe("questionsFor", () => {
@@ -190,6 +198,11 @@ describe("educationDatePlan", () => {
     expect(educationDatePlan(field({ id: "y", kind: "select", label: "Start Date", options: years }), [school, degree], profile)).toMatchObject({ action: "fill", value: "2024" });
     expect(educationDatePlan(field({ id: "e", kind: "select", label: "End Date", options: [{ value: "x", label: "April" }, { value: "y", label: "May" }] }), [degree], profile)).toMatchObject({ action: "fill", value: "x", optionLabel: "April" });
     expect(educationDatePlan(field({ id: "ey", kind: "select", label: "End Date", options: years }), [degree], profile)).toMatchObject({ action: "fill", value: "2027" });
+    // Greenhouse's newer forms name each half of the date.
+    expect(educationDatePlan(field({ id: "gm", kind: "select", label: "Start date month", options: months }), [school, degree], profile)).toMatchObject({ action: "fill", value: "9" });
+    expect(educationDatePlan(field({ id: "gy", kind: "select", label: "End date year", options: years }), [degree], profile)).toMatchObject({ action: "fill", value: "2027" });
+    expect(educationDatePlan(field({ id: "gt", kind: "number", label: "Start date year" }), [school, degree], profile)).toMatchObject({ action: "fill", value: "2024" });
+    expect(educationDatePlan(field({ id: "gs", kind: "text", label: "Start date" }), [school, degree], profile)).toBeNull();
   });
   it("with only years in the profile, gives the year and leaves a month select to the candidate", () => {
     const yearsOnly = { ...profile, education: [{ ...profile.education[0]!, startMonth: undefined, gradMonth: undefined }] } as typeof profile;

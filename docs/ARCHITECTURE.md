@@ -92,6 +92,9 @@ happens.
 ```
 fillJob (page 1)
   openForm ─→ the form URL, or its embedded ATS frame, or behind an Apply link or button
+     │         a gh_jid link whose board is known → the board's own form first, then the company's site
+     │         sent to the board's list of jobs → closed, no Apply button there is pressed
+     │         robot check or data notice in front of the form → blocked, with that reason
      │         a board with an adapter (Workday) → signInFor: sign in, or sign up where allowed, then the form
      │         any other password box → blocked, nothing typed, the site is noted as wanting a sign-in
      │         error page → one unhurried retry
@@ -108,7 +111,14 @@ submitJob ─→ refuse unless ready ─→ re-read required fields ─→ click
 ```
 
 `applyUrl` (`applyUrlFor` in `src/jobs/normalize.ts`) is the direct form:
-Greenhouse's embed page, Lever's `/apply`, Ashby's `/application`.
+Greenhouse's embed page, Lever's `/apply`, Ashby's `/application`,
+Teamtailor's `/applications/new`, Recruitee's `/c/new`, Breezy's `/apply`.
+
+A link the person pasted (`addJob`) is made plain first. A short link is
+followed to the real one. A `gh_jid` link on a company's own site is looked
+up in Greenhouse's public API under the names the site's address suggests
+(`boardNames`), then under any board the page itself names. A board counts
+only when it lists that very number.
 
 ### The browser layer (`src/browser/cdp.ts`)
 
