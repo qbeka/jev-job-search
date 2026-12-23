@@ -1,7 +1,7 @@
 ---
 name: report
 description: Open the user's dashboard, the main screen of the tool. Use when the user says /report, "show me my applications", "how is the search going", "what needs me", "open the dashboard", or wants to answer a form's question, change a status, or turn the daily run on or off without typing commands.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 

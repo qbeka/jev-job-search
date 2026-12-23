@@ -1,7 +1,7 @@
 ---
 name: profile
 description: Check or change the candidate profile, the standing answers, the drafts and the voice guide. Use when the user says /profile, when a form answer looked wrong, or when their details changed. For a first run use /setup instead.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 

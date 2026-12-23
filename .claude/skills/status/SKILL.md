@@ -1,7 +1,7 @@
 ---
 name: status
 description: Say where the job search stands in a few lines. Use when the user says /status, "where am I", "what happened", "how many did I send", "what is waiting for me", or "what does this cost".
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: low
 ---
 

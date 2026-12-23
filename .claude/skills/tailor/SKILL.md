@@ -1,7 +1,7 @@
 ---
 name: tailor
 description: Write a resume, and optionally a cover letter, for one or more queued jobs from the user's profile. Use when the user says /tailor, "tailor my resume for this job", "write a cover letter for", or wants the application to carry a resume written for the posting. Every claim is checked against the profile before the PDF is made.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 
@@ -29,10 +29,12 @@ does not say is refused with the claims named; fix the profile with
 - `apply --tailor` writes the resume for each job and attaches it instead of
   the profile's resume file.
 - `apply --cover` also writes a cover letter wherever a form has a box for
-  one, and uploads it or pastes it. Without `--cover`, a form that requires a
-  cover letter is still skipped, as the profile says.
-- `coverLetter: "when_asked"` in `data/profile.json` makes every `apply`
-  behave as if `--cover` was given.
+  one, and uploads it or pastes it. Without `--cover`, `coverLetter` in
+  `data/profile.json` decides:
+  - `"never"`: a form that requires a cover letter is skipped.
+  - `"when_required"`: one is written only for a form that will not go
+    without it.
+  - `"when_asked"`: every `apply` behaves as if `--cover` was given.
 
 ## Templates
 

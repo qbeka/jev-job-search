@@ -1,7 +1,7 @@
 ---
 name: setup
 description: First-run setup, start to finish. Use when the user says /setup, "set this up", "get me started", "help me use this", hands you this repository for the first time, or when data/profile.json does not exist. Installs what is missing, builds the profile from the resume and a short interview, has the user add their own JEV key (TypeSafe or OpenRouter), finds jobs, rehearses, and stops for a "go" before anything is sent.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 ---
 
