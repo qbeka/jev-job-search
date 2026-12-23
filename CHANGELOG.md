@@ -49,8 +49,9 @@ changed for a person using the tool and what changed for a contributor.
 - Right-to-work questions hold in more places where a yes or a no could be false:
   short headings other than the plain ones ("Sponsorship not required", "Sponsor
   name"), a "CA" that may be Canada, a city the posting puts in another country, a
-  profile with no citizenship, a permit that runs out in any country, and questions
-  in languages the tool does not read. Numbered options ("1 - Yes"), "Would we need
+  profile with no citizenship, a permit that runs out in any country, a hint that
+  turns yes and no around, lists of countries to be or not be a citizen of, "None"
+  for a visa the person needs, and questions in languages the tool does not read. Numbered options ("1 - Yes"), "Would we need
   to sponsor you?" and lists that end in "Other" or "Neither" are now answered when
   the profile settles them.
 - Questions about the right to work are read in code (`src/forms/workRights.ts`)

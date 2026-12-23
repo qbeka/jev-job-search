@@ -12,7 +12,7 @@ export const COUNTRIES: Record<string, Country> = {
   "United States": { code: "US", names: ["united states", "united states of america", "usa", "us", "u.s.", "u.s.a.", "america"], cities: [] },
   Canada: { code: "CA", names: ["canada", "can"], cities: [] },
   India: { code: "IN", names: ["india", "ind", "indian", "bharat"], cities: ["karnataka", "maharashtra", "tamil nadu", "telangana", "haryana", "uttar pradesh", "kerala", "west bengal", "gujarat", "andhra pradesh", "bengaluru", "bangalore", "hyderabad", "pune", "gurugram", "gurgaon", "noida", "greater noida", "mumbai", "bombay", "navi mumbai", "thane", "chennai", "madras", "new delhi", "delhi", "delhi ncr", "ncr", "kolkata", "calcutta", "ahmedabad", "jaipur", "kochi", "cochin", "coimbatore", "chandigarh", "mohali", "indore", "thiruvananthapuram", "trivandrum", "mysuru", "mysore", "bhubaneswar", "nagpur", "vadodara", "visakhapatnam", "lucknow", "surat", "mangaluru", "mangalore", "vellore", "madurai", "hosur", "rourkela", "panaji", "goa", "patna", "tiruchirappalli", "trichy", "guwahati", "raipur", "ranchi", "bhopal", "dehradun", "jamshedpur", "gandhinagar"] },
-  "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["london", "manchester", "edinburgh", "cambridge", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
+  "United Kingdom": { code: "GB", names: ["united kingdom", "uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"], cities: ["durham", "london", "manchester", "edinburgh", "cambridge", "oxford", "bristol", "glasgow", "leeds", "belfast", "cardiff", "reading", "brighton", "sheffield", "nottingham", "liverpool", "newcastle"] },
   Ireland: { code: "IE", names: ["ireland", "republic of ireland"], cities: ["dublin", "cork", "galway", "limerick", "letterkenny"] },
   Germany: { code: "DE", names: ["germany", "deutschland"], cities: ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf", "leipzig", "karlsruhe", "dresden", "hannover", "nuremberg", "nürnberg", "walldorf", "potsdam", "bavaria", "bayern", "heidelberg", "mannheim", "erlangen", "freiburg", "aachen", "bonn", "bremen", "essen", "dortmund", "augsburg", "regensburg", "ulm", "jena", "darmstadt", "ingolstadt", "wolfsburg"] },
   France: { code: "FR", names: ["france"], cities: ["paris", "lyon", "toulouse", "nantes", "lille", "grenoble", "sophia antipolis"] },
@@ -74,7 +74,7 @@ export const COUNTRIES: Record<string, Country> = {
   Brazil: { code: "BR", names: ["brazil", "brasil"], cities: ["porto alegre", "são paulo", "sao paulo", "rio de janeiro", "belo horizonte", "florianópolis", "florianopolis", "curitiba", "belém", "belem", "recife", "campinas", "joinville", "blumenau", "maceió", "fortaleza", "campo grande"] },
   Mexico: { code: "MX", names: ["mexico", "méxico"], cities: ["mexico city", "ciudad de méxico", "guadalajara", "monterrey", "tijuana", "querétaro", "queretaro", "puebla", "cancún", "mérida"] },
   Argentina: { code: "AR", names: ["argentina"], cities: ["buenos aires", "córdoba, argentina", "mendoza", "rosario", "córdoba"] },
-  Colombia: { code: "CO", names: ["colombia"], cities: ["bogotá", "bogota", "medellín", "medellin", "barranquilla", "cali", "bucaramanga", "pereira"] },
+  Colombia: { code: "CO", names: ["colombia"], cities: ["cartagena", "manizales", "envigado", "bogotá", "bogota", "medellín", "medellin", "barranquilla", "cali", "bucaramanga", "pereira"] },
   Chile: { code: "CL", names: ["chile"], cities: ["santiago de chile", "santiago"] },
   Iceland: { code: "IS", names: ["iceland", "ísland"], cities: ["reykjavik", "reykjavík"] },
   Luxembourg: { code: "LU", names: ["luxembourg"], cities: ["luxembourg"] },
@@ -176,7 +176,7 @@ export function countryCode(text: string): string {
 }
 
 /** Cities with a namesake in the United States or Canada: on their own, either may be meant. */
-const TWO_PLACES = new Set(["cambridge", "alexandria"]);
+const TWO_PLACES = new Set(["cambridge", "alexandria", "durham"]);
 /** Cities outside North America that a "London, United States" does not mean: the name is common there too. */
 const NAMESAKES = new Set(["london", "cambridge", "dublin", "manchester", "athens", "reading", "oxford", "bristol", "paris", "melbourne", "vienna", "rome", "berlin", "milan", "naples", "alexandria", "geneva", "warsaw", "lima", "valencia", "florence", "brisbane", "delhi", "madrid", "lisbon", "cairo", "glasgow", "perth", "sydney", "hamburg", "moscow", "amsterdam", "bremen", "cologne", "copenhagen", "barcelona", "venice", "verona", "parma", "palermo", "genoa", "genova", "bologna", "newcastle", "leeds", "belfast", "cardiff", "edinburgh", "liverpool", "odessa", "mendoza", "bern", "stockholm", "darwin", "essen", "monza", "pisa", "sheffield", "nottingham", "brighton", "cali", "holon", "rosario"]);
 /** Codes of the parts of a country that look like a state, a province or another country: "Milano, MI", "Heidelberg, BW", "Belém, PA". */
@@ -274,7 +274,12 @@ function bareCodes(codes: string[]): string[] {
  * Canada, "Perth, WA" Australia. What can be read two ways ("Remote, CA", "Savannah, Georgia") gives both.
  */
 export function countriesIn(location: string): string[] {
-  const tidy = location
+  // "ca, us", and "US CA": codes, whichever way they are written.
+  const codes = location.trim().split(/[\s,]+/);
+  const coded = codes.length > 1 && codes.every((c) => /^[a-z]{2}$/i.test(c)) && (location.includes(",") || codes.every((c) => /^(?:US|CA)$/.test(c)));
+  const tidy = (coded ? codes.join(", ").toUpperCase() : location)
+    // The Durham beside Raleigh is the one in North Carolina.
+    .replace(/\braleigh\W{1,3}(?:and )?durham\b|\bdurham\W{1,3}(?:and )?raleigh\b/gi, "Raleigh, NC")
     .replace(/new mexico/gi, "NM").replace(/\bsan jos\u00e9(?=,\s*(?:CA|California)\b)/giu, "San Jose").replace(/\bnew england\b/gi, "USA").replace(/\bbaja california(?: sur)?\b/gi, "Mexico").replace(/\bantigua and barbuda\b/gi, "Antigua")
     .replace(/\b(?:new south wales|queensland|tasmania|(?:south|western) australia|northern territory)\b(?:,? *australia\b)?/gi, "Australia")
     .replace(/(,\s*)victoria(?=\s*$)/i, (all: string, comma: string) => (/\b(?:bc|canada)\b/i.test(location) ? all : `${comma}Australia`))
@@ -287,7 +292,7 @@ export function countriesIn(location: string): string[] {
     .replace(/(^|[\s(])([A-Z]{2,3})-(?=[A-Z])((?:[A-Z]{2}-)?)([\p{L} ]+)/gu, (_, lead: string, country: string, region: string, city: string) => `${lead}${city}, ${region.replace("-", ", ")}${country}`);
   const found = new Set<string>();
   // Places set apart by anything but a comma are apart; inside one, a comma leads from the narrower to the wider.
-  for (const place of tidy.split(/[;|·•\n/&()]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i)) {
+  for (const place of tidy.split(/[;|·•\n/&()[\]]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i)) {
     const pieces = place.split(",").map((x) => x.trim()).filter(Boolean).map(pieceOf);
     const codes = pieces.map((x) => x.text.toUpperCase() === x.text ? x.text.replace(/^USA$/, "US").replace(/^(?:remote|hybrid)\W+/i, "") : x.text);
     if (codes.length > 1 && codes.every((c) => /^[A-Z]{2}$/.test(c))) {
@@ -403,7 +408,7 @@ export function countriesOfCity(locations: string[], description: string | undef
   const found = new Set<string>();
   if (!description) return [];
   const text = description.replace(/\s+/g, " ");
-  for (const part of locations.flatMap((l) => l.split(/[;|\u00b7\u2022\n/()]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i))) {
+  for (const part of locations.flatMap((l) => l.split(/[;|\u00b7\u2022\n/()[\]]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i))) {
     const pieces = part.split(",").map((x) => x.trim()).filter(Boolean);
     const city = pieces[0]?.replace(/^(?:remote|hybrid|on-?site|greater|central|downtown)\s+|\s+(?:remote|hybrid|office|hq|area|metro)$/gi, "") ?? "";
     if (!/^\p{Lu}\p{Ll}/u.test(city) || pieceOf(city).kind === "country" || pieceOf(city).kind === "region" || pieces.slice(1).some((x) => ["country", "region"].includes(pieceOf(x).kind))) continue;
@@ -423,6 +428,9 @@ export function countriesOfCity(locations: string[], description: string | undef
         countriesIn(`${city}, ${wider}`).forEach((c) => found.add(c));
         break;
       }
+      // "Halifax, West Yorkshire, UK": the county is not a place this knows, and the country comes after it.
+      const beyond = /^,? (\p{Lu}[\p{L}.]*)/u.exec(text.slice(m.index + m[0].length))?.[1]?.replace(/\./g, "");
+      if (beyond && pieceOf(m[2]!).kind === "other" && pieceOf(beyond).kind === "country") pieceOf(beyond).countries.forEach((c) => found.add(c));
     }
   }
   return [...found];
@@ -547,7 +555,14 @@ export const countriesPlaced = (description: string | undefined): string[] => [.
 export function countriesOfPosting(description: string | undefined): string[] {
   const found = new Set(countriesPlaced(description));
   // A 401(k) for the staff in America says nothing of where the job is when the posting hires around the world.
-  if (US_ONLY.test(description ?? "") && !WORLDWIDE.test(description ?? "")) found.add("United States");
+  const text = description ?? "";
+  const benefits = US_ONLY.test(text) && !WORLDWIDE.test(text);
+  if (benefits) found.add("United States");
+  // A 401(k), or where the head office is, places the job only when the posting names no other country.
+  if (benefits || (found.size && /\b(?:HQ|headquarter\w*|head office)\b/i.test(text))) {
+    countriesNamed(text).forEach((c) => found.add(c));
+    if (CA_PROVINCE_NAME.test(text) || /\bOntario\b/.test(text) || CA_CITY.test(text)) found.add("Canada");
+  }
   return [...found];
 }
 
