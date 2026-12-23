@@ -77,7 +77,37 @@ const CITIZEN = {
   test: (s: string): boolean => /\bnon-?citizens?\b|\bprotected individual\b|\b(?<!\b(?:senior|corporate|good|global|digital) )citizens?(?:hip)?\b(?! (?:science|scientist|developer|service|journalis))|\bnationality\b|\b(?:foreign|dual) nationals?\b|\bnationals? of\b|\bpermanent residen(?:t|ts|ce|cy)\b|\bgreen card\b|\bu\.?s\.? persons?\b/i.test(s)
     || /\bPLACE(?: or PLACE)* (?:nationals?\b(?! (?:insurance|guard|id\b|health|security|service|diploma|certif))|passport)|\bpassport (?:of|from|issued)\b/i.test(withoutPlaces(s)),
 };
-const ASKS = /^(?:\W*(?:and|or|but|also|if (?:so|yes|no|not)|in the future|at the moment|currently|as of [^,]{1,25}|(?:for|to) [^,]{1,40}),?\s+)*(?:are|is|do|does|did|will|would|can|could|have|has|may|might|am|should)\b/i;
+const ASKS_VERB = /(?:are|is|do|does|did|will|would|can|could|have|has|may|might|am|should)\b/iy;
+const ASKS_LEAD = /(?:and|or|but|also|if (?:so|yes|no|not)|in the future|at the moment|currently),?\s/iy;
+const ASKS_PHRASE = /(as of|for|to) /iy;
+/**
+ * Whether a sentence asks something, after any opening words: "And if so, to work here, will you". Read in steps,
+ * each place looked at once, because one expression for it could take forever on a label made to be slow.
+ */
+const ASKS = {
+  test(text: string): boolean {
+    const s = text.slice(0, 1000), seen = new Set<number>(), next = [0];
+    const at = (re: RegExp, i: number) => { re.lastIndex = i; return re.exec(s); };
+    const after = (i: number) => { while (i < s.length && /\s/.test(s[i]!)) i++; if (!seen.has(i)) { seen.add(i); next.push(i); } };
+    while (next.length) {
+      const from = next.pop()!;
+      if (at(ASKS_VERB, from)) return true;
+      let i = from;
+      while (i < s.length && /\W/.test(s[i]!)) i++;
+      const lead = at(ASKS_LEAD, i);
+      if (lead) after(i + lead[0].length);
+      const phrase = at(ASKS_PHRASE, i);
+      if (!phrase) continue;
+      const start = i + phrase[0].length, most = /^as/i.test(phrase[1]!) ? 25 : 40;
+      for (let n = 1, e = start; n <= most && e < s.length && s[e] !== ","; n++) {
+        e++;
+        const gap = s[e] === "," ? e + 1 : e;
+        if (/\s/.test(s[gap] ?? "")) after(gap);
+      }
+    }
+    return false;
+  },
+};
 /** A follow-up to another question, or one that wants words: no yes or no of the profile's answers it. */
 const FOLLOW_UP = /^\W*(?:\[?optional\]?\W*)?if (?:yes|no|so|not|applicable|you (?!are a foreign))|\bplease (?:note|specify|share|provide|explain|describe|list|identify|elaborate|clarify|indicate which)\b/i;
 const OPEN = /^\W*(?:what|which|when|how|why|where|who|in which|under which|describe|explain|list|provide)\b|\b(?:type|kind|status) of (?:visa|spons|work|permit)|\bvisa (?:type|status|information|details|category|expir\w*)|\b(?:expir(?:y|es|ation)|expire)\b|\bauthori[sz]ation (?:status|type|details)\b|\b(?:right to work|immigration|citizenship|residency|residence|resident) status\b/i;
