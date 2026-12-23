@@ -60,3 +60,13 @@ postings found were on Workday, across 290 employers.
    known, and run every URL through `canonicalUrl`.
 3. Call it from `collectJobs` in `src/discover.ts`.
 4. Add a fixture under `tests/fixtures/` and a parser test.
+
+## Reading every board ahead of time
+
+Company boards are the slowest part of a search and are the same for everyone.
+A host that searches for many people can read them once with
+`read-boards <file>` and point each search at the copy with
+`JEV_BOARDS_FILE=<file>`. A search reads a board itself when the copy does not
+hold it, and ignores a copy older than 12 hours (`DISCOVER.snapshotMaxAgeMs`).
+The file holds public postings only. On your own machine you do not need this:
+`/discover` keeps what it read for 20 minutes.
