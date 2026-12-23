@@ -412,6 +412,11 @@ describe("what a review found", () => {
     [["1 - Yes", "2 - No"], ["1 - Yes", "1 - Yes", "1 - Yes", "2 - No", "2 - No"]],
     [["No, not now or in the future", "Yes, now or in the future"], ["Yes, now or in the future", "Yes, now or in the future", "Yes, now or in the future", "No, not now or in the future", "No, not now or in the future"]],
   ])("picks from %j", (options, want) => expect(PEOPLE.map(([, p]) => settledRights(field("Will you now or in the future require sponsorship?", options), p, job(NY))?.label)).toEqual(want));
+  it("reads having proof of the right to work as having the right", () => {
+    for (const q of ["Do you currently have proof of eligibility to work in the U.K/ROI?", "Do you have valid proof of your right to work in the UK?"]) expect(settledRights(field(q), india, job("London, UK"))?.label, q).toBe("No");
+    expect(settledRights(field("Do you currently have proof of eligibility to work in India?"), india, job("Bengaluru, India"))?.label).toBe("Yes");
+  });
+
   it("lets Other answer a list that is not about the right to work", () => {
     const heard = field("How did you hear about us?", ["LinkedIn", "I have used Acme as a product", "I know someone that works at Acme", "Other"]);
     expect(gateAnswer(heard, "Other", india, job(""))).toBeNull();

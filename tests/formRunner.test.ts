@@ -4,6 +4,7 @@ import { isFormWrite } from "../src/browser/cdp.js";
 import { closestOptions, pickOption, sameItem } from "../src/browser/dropdowns.js";
 import { rightAlready, tookChoice } from "../src/browser/fill.js";
 import { settledVerdict } from "../src/browser/formRunner.js";
+import { stillBlank } from "../src/browser/submit.js";
 import { askAgain, stillOpenReason } from "../src/run/pipeline.js";
 import { showsPicked } from "../src/util/dates.js";
 import { comparePages, fieldsBlamed, showsPlanned, isClean, isReady, pickNext, pickSubmit, notOnScreen, showsAnother, splitFailures } from "../src/browser/report.js";
@@ -341,5 +342,15 @@ describe("a form the writer wants looked at", () => {
     expect(settledVerdict(review, { gated: false, empty: 1 }).verdict).toBe("needs_review");
     expect(settledVerdict(review, { gated: true, empty: 0 }).verdict).toBe("needs_review");
     expect(settledVerdict({ ...review, verdict: "skip" }, { gated: false, empty: 0 }).verdict).toBe("skip");
+  });
+});
+
+describe("the last look before Submit", () => {
+  it("lets an optional box stay as empty as it was left, and nothing else", () => {
+    const box = { selector: "#office", required: false };
+    expect(stillBlank(box, "", ["#office"])).toBe(true);
+    expect(stillBlank(box, "New York", ["#office"])).toBe(false);
+    expect(stillBlank(box, "", [])).toBe(false);
+    expect(stillBlank({ ...box, required: true }, "", ["#office"])).toBe(false);
   });
 });
