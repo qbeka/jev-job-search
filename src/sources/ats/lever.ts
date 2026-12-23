@@ -23,17 +23,21 @@ const LeverPosting = z.object({
 });
 
 export function leverSlug(url: string): string | null {
-  const m = /jobs\.lever\.co\/([^/?#]+)/i.exec(url);
+  const m = /jobs\.(?:eu\.)?lever\.co\/([^/?#]+)/i.exec(url);
   return m ? decodeURIComponent(m[1] as string) : null;
 }
 
 export function leverJobId(url: string): string | null {
-  const m = /jobs\.lever\.co\/[^/]+\/([0-9a-f-]{36})/i.exec(url);
+  const m = /jobs\.(?:eu\.)?lever\.co\/[^/]+\/([0-9a-f-]{36})/i.exec(url);
   return m ? (m[1] as string) : null;
 }
 
-export async function fetchLeverBoard(slug: string, companyFallback: string): Promise<Job[]> {
-  const raw = await getJson(`https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`, { cacheMs: 20 * 60_000 });
+/** Lever keeps its European employers on a host and an API of their own. */
+export const leverEu = (url: string): boolean => /jobs\.eu\.lever\.co\//i.test(url);
+const api = (eu: boolean) => `https://api.${eu ? "eu." : ""}lever.co`;
+
+export async function fetchLeverBoard(slug: string, companyFallback: string, eu = false): Promise<Job[]> {
+  const raw = await getJson(`${api(eu)}/v0/postings/${encodeURIComponent(slug)}?mode=json`, { cacheMs: 20 * 60_000 });
   if (!Array.isArray(raw)) return [];
   const out: Job[] = [];
   for (const item of raw) {
@@ -63,9 +67,9 @@ export async function fetchLeverBoard(slug: string, companyFallback: string): Pr
   return out;
 }
 
-export async function fetchLeverJob(slug: string, id: string): Promise<string | null> {
+export async function fetchLeverJob(slug: string, id: string, eu = false): Promise<string | null> {
   try {
-    const raw = await getJson(`https://api.lever.co/v0/postings/${encodeURIComponent(slug)}/${id}`, { cacheMs: 6 * 60 * 60_000 });
+    const raw = await getJson(`${api(eu)}/v0/postings/${encodeURIComponent(slug)}/${id}`, { cacheMs: 6 * 60 * 60_000 });
     const p = LeverPosting.safeParse(raw);
     if (!p.success) return null;
     return [p.data.descriptionPlain ?? "", p.data.additionalPlain ?? ""].filter(Boolean).join("\n\n") || null;

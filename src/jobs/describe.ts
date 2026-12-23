@@ -7,7 +7,7 @@
 import { JEV } from "../config.js";
 import { fetchAshbyJob, ashbyJobId, ashbySlug } from "../sources/ats/ashby.js";
 import { fetchGreenhouseJob, greenhouseJobId, greenhouseSlug } from "../sources/ats/greenhouse.js";
-import { fetchLeverJob, leverJobId, leverSlug } from "../sources/ats/lever.js";
+import { fetchLeverJob, leverEu, leverJobId, leverSlug } from "../sources/ats/lever.js";
 import { fetchWorkdayJob } from "../sources/ats/workday.js";
 import { getText } from "../util/http.js";
 import { htmlToText, truncate } from "../util/text.js";
@@ -31,7 +31,7 @@ export async function describe(job: Job): Promise<Job> {
       const slug = leverSlug(job.url);
       const id = leverJobId(job.url);
       if (slug && id) {
-        text = await fetchLeverJob(slug, id);
+        text = await fetchLeverJob(slug, id, leverEu(job.url));
         source = "api";
       }
     } else if (job.ats === "ashby") {

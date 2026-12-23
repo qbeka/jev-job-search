@@ -34,6 +34,8 @@ describe("a posting read from its page", () => {
     expect(companyFromHost("https://www.tesla.com/careers/x")).toBe("Tesla");
     expect(companyFromHost("https://jobs.big-corp.co.uk/1")).toBe("Big Corp");
     expect(companyFromHost("https://nationsbenefits.breezy.hr/p/1")).toBe("Nationsbenefits");
+    expect(companyFromHost("https://apply.workable.com/big-corp/j/1A2B")).toBe("Big Corp");
+    expect(postingFromPage(page({ h1s: ["Quantum Software Intern"], siteName: "Workable" }), "https://apply.workable.com/acme/j/1A2B/")).toMatchObject({ company: "Acme" });
   });
 });
 

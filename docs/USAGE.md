@@ -144,7 +144,7 @@ date. It ranks the job lower and leaves the choice to you.
 |---|---|
 | Greenhouse | Works well. After several applications in a short time it sometimes emails a code to confirm a person is applying; that form stays open for you to type the code, and the run goes on. Submissions to Greenhouse are spaced 90 seconds apart to make that rarer. |
 | Ashby | Works well. Ashby saves each field as you type, so the tool fills these forms one field at a time, and one form at a time. |
-| Lever | Works well. |
+| Lever | Works well, European employers included. |
 | Rippling, Workable | Works. Tested on a few forms each. |
 | BambooHR | Works. Its "confirm you are not a robot" check after Submit is yours: that form stays open for you, and the run goes on. |
 | Jobvite, Tesla, and other forms that run over several pages | Works. The tool fills a page, checks it, clicks the form's own Next, and fills the next page, up to 8 pages. |
