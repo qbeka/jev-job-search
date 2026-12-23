@@ -23,6 +23,10 @@
   };
   // The words of an element. An icon's fallback text ("SVGs not supported by this browser.") is not one of them.
   const text = (el) => (el ? (el.innerText || el.textContent || "").replace(/SVGs? not supported by this browser\.?/gi, "").replace(/\s+/g, " ").trim() : "");
+  // The mark a form puts on a required question: a star before or after the words, sometimes with the word beside it for
+  // screen readers ("First name* Required", Teamtailor).
+  const MARKED = /[*✱]\s*$|^\s*[*✱]|[*✱]\s*\(?required\b/i;
+  const unmark = (t) => t.replace(/\s*[*✱]\s*\(?required\b\)?/gi, " ").replace(/\s*[*✱]\s*$/, "").replace(/^\s*[*✱]\s*/, "").replace(/\s+/g, " ").trim();
   // An attribute value inside a quoted CSS selector: backslashes and quotes escaped.
   const attr = (v) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const cssEscape = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/([^\w-])/g, "\\$1"));
@@ -148,7 +152,7 @@
         cur = cur.parentElement; depth++;
       }
     }
-    return [...new Set(bits.map((b) => b.replace(/\s*[*✱]\s*$/, "").replace(/\s*[*✱]\s+/g, " ").trim()).filter(Boolean))].join(" ").slice(0, LABEL_MAX);
+    return [...new Set(bits.map((b) => unmark(b).replace(/\s*[*✱]\s+/g, " ").trim()).filter(Boolean))].join(" ").slice(0, LABEL_MAX);
   };
   // The question a checkbox or radio belongs to: the nearest label or legend above it that is not an option's own label.
   const groupQuestionFor = (el) => {
@@ -162,14 +166,17 @@
       // A container that holds a whole form section is too wide to say which question this option answers.
       if (cur.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea").length > 1) break;
       const before = [...cur.querySelectorAll("legend, label, [class*=question-title i]")].filter((l) => !isOptionLabel(l) && text(l) && (l.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
-      if (before.length) return text(before[before.length - 1]).replace(/\s*[*✱]\s*$/, "").slice(0, LABEL_MAX);
+      if (before.length) return text(before[before.length - 1]).slice(0, LABEL_MAX);
     }
     return "";
   };
   // The question above a group of options on a form that writes it as plain text, with no label or legend.
   // The walk stops at another question's controls, so an option never takes the question of the group before it.
   const optionQuestionFor = (el) => {
-    const sameGroup = (node) => [...node.querySelectorAll("input, select, textarea")].every((i) => i.type === el.type && !!el.name && i.name === el.name);
+    // JazzHR gives each box of one question a name of its own (…-1, …-2), each in a bare label side by side.
+    const stem = (n) => n.replace(/[-_]?\d+$/, "");
+    const besides = (node, i) => node.tagName === "LABEL" && node.parentElement === el.closest("label")?.parentElement && stem(i.name) === stem(el.name);
+    const sameGroup = (node) => [...node.querySelectorAll("input, select, textarea")].every((i) => i.type === el.type && !!el.name && (i.name === el.name || besides(node, i)));
     let cur = el;
     for (let depth = 0; cur && cur !== document.body && depth < 8; depth++, cur = cur.parentElement) {
       let sib = cur.previousElementSibling;
@@ -178,7 +185,7 @@
         const holds = sib.querySelector("input, select, textarea, [role=combobox]");
         if (holds && !sameGroup(sib)) return "";
         const t = text(sib);
-        if (!holds && t && t.length <= LABEL_MAX && !GENERIC.test(t)) return t.replace(/\s*[*✱]\s*$/, "");
+        if (!holds && t && t.length <= LABEL_MAX && !GENERIC.test(t)) return t;
         sib = sib.previousElementSibling;
       }
     }
@@ -213,7 +220,9 @@
   // A drawn picker keeps the real, required input out of sight in the same box (Workable's comboboxes).
   const hiddenRequiredTwin = (el) => { const box = el.closest("[data-input-type], [data-ui], [class*=field i]"); return !!box && [...box.querySelectorAll("input[required], select[required]")].some((t) => t !== el && !visible(t)); };
   const headingSaysRequired = (el) => { const h = fieldHeading(el); return !!h && (/required/i.test(String(h.className)) || /[*✱]\s*$|^\s*[*✱]/.test(text(h))); };
-  const isRequired = (el, label) => !/\(optional\)/i.test(label) && (el.required || el.getAttribute("aria-required") === "true" || /[*✱]\s*$|^\s*[*✱]|\(required\)/i.test(label) || /required/i.test(el.closest("[class*=required i]")?.className || "") || hiddenRequiredTwin(el) || headingSaysRequired(el));
+  // The mark on the control's own label, as the page writes it: the label that is kept has lost it.
+  const ownLabelMarked = (el) => (el.id ? [...document.querySelectorAll(`label[for="${cssEscape(el.id)}"]`)] : []).some((l) => MARKED.test(text(l)));
+  const isRequired = (el, label) => !/\(optional\)/i.test(label) && (el.required || el.getAttribute("aria-required") === "true" || /[*✱]\s*$|^\s*[*✱]|\(required\)/i.test(label) || /required/i.test(el.closest("[class*=required i]")?.className || "") || hiddenRequiredTwin(el) || headingSaysRequired(el) || ownLabelMarked(el));
 
   // A plain text input with a suggestion list beside it (Lever's location box) only accepts a picked suggestion.
   const hasSuggestBox = (el) => el.tagName === "INPUT" && !!el.parentElement && !!el.parentElement.querySelector('[class*="dropdown-results" i], [class*="autocomplete" i], [class*="typeahead" i], [class*="suggestions" i]');
@@ -321,8 +330,9 @@
       section: sectionFor(el),
     };
     // For an option, the question it answers says more than the page section it sits in.
-    if (kind === "checkbox" || kind === "radio") f.section = groupQuestionFor(el) || optionQuestionFor(el) || f.section;
-    f.required = isRequired(el, f.label) || /[*✱]\s*$|^\s*[*✱]/.test(questionFor(el));
+    const asked = kind === "checkbox" || kind === "radio" ? groupQuestionFor(el) || optionQuestionFor(el) : "";
+    if (asked) f.section = unmark(asked);
+    f.required = isRequired(el, f.label) || MARKED.test(asked) || MARKED.test(questionFor(el));
     if (el.matches(MENU_BUTTON)) {
       // The button's text is its current choice, or a placeholder. Its label is the form's own label for the box
       // around it, or its aria-label with that choice taken off the end ("Country United States").
@@ -356,7 +366,10 @@
       });
       const fs = el.closest("fieldset, [role=radiogroup]");
       const named = fs && fs.getAttribute("aria-labelledby") ? fs.getAttribute("aria-labelledby").split(/\s+/).map((id) => text(document.getElementById(id))).filter(Boolean).join(" ") : "";
-      if (fs && fs.querySelector("legend")) f.label = text(fs.querySelector("legend")) || f.label;
+      // A fieldset around several questions (Pinpoint's "3. Questions") names the part of the form, not this question.
+      const wide = !!fs && [...fs.querySelectorAll("input[type=radio], select")].some((x) => x.name && x.name !== el.name);
+      if (wide && asked) f.label = asked;
+      else if (fs && fs.querySelector("legend")) f.label = text(fs.querySelector("legend")) || f.label;
       else if (named) f.label = named.slice(0, LABEL_MAX);
       else if (!f.label || f.options.some((o) => o.label === f.label)) {
         let cur = el.parentElement, depth = 0;
@@ -368,8 +381,8 @@
       if (head && (/required/i.test(String(head.getAttribute("class") || "")) || /[*✱]\s*$|^\s*[*✱]/.test(text(head)))) f.required = true;
       if (box && box.getAttribute("aria-required") === "true") f.required = true;
       // The question itself may carry the mark, before or after the words.
-      if (/^\s*[*✱]|[*✱]\s*$/.test(f.label) || /^\s*[*✱]/.test(f.section)) f.required = true;
-      f.label = f.label.replace(/^\s*[*✱]\s*|\s*[*✱]\s*$/g, "");
+      if (MARKED.test(f.label)) f.required = true;
+      f.label = unmark(f.label);
     } else if (kind === "select") {
       [...el.options].forEach((o) => { if (o.value !== "" || o.text.trim()) f.options.push({ value: o.value, label: o.text.trim() }); });
       f.value = el.value;

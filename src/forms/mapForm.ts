@@ -93,7 +93,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 13;
+const PLAN_VERSION = 14;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
@@ -185,6 +185,14 @@ export const polarity = (label: string): "Yes" | "No" | null => (/^\s*yes\b/i.te
 
 /** The true answer to a question about the right to work, from the profile. Null when the country cannot be told. */
 export function truthFor(category: Category, label: string, profile: Profile, job: Job): "Yes" | "No" | null {
+  // "Eligible to work in the United States or Canada?" asks about either one: yes when one of them is a yes. Anything
+  // else that names several countries is settled only when the answer is the same in each.
+  const both = countriesNamed(label);
+  if (both.length > 1 && (category === "authorization" || category === "sponsorship")) {
+    const each = both.map((c) => truthFor(category, `work in ${c}`, profile, { ...job, locations: [c] }));
+    if (category === "authorization" && !/\band\b/i.test(label) && each.includes("Yes")) return "Yes";
+    return each.every((t) => t === each[0]) ? each[0]! : null;
+  }
   const country = countryOf(label, job, profile);
   if (!country) {
     // Offices in several countries: settled when the answer is the same in every one of them.
@@ -352,7 +360,7 @@ export function hasChoosableOptions(f: DumpedField): boolean {
 const SALARY_LABEL = /salary|compensation|desired pay|expected pay|pay (rate|range|expectation)|hourly rate|wage/i;
 
 const EDUCATION_NEIGHBOUR = /school|university|college|degree|field of study|major|education|graduat|start date|end date/i;
-const DATE_LABEL = /^(start|end)\s*(date|month|year)?$/i;
+const DATE_LABEL = /^(start|end)\s*(?:date)?\s*(month|year)?$/i;
 
 /** A degree date as the writer sees it: "May 2027 (month 5)", or "2027 (month not given)" when the profile has only the year. */
 const degreeDate = (m: number | undefined, y: number | undefined) => (y === undefined ? "not given" : m ? `${monthName(m)} ${y} (month ${m})` : `${y} (month not given)`);
@@ -364,11 +372,17 @@ const degreeDate = (m: number | undefined, y: number | undefined) => (y === unde
  * Returns null when the field is not one of these.
  */
 export function educationDatePlan(f: DumpedField, previous: DumpedField[], profile: Profile): PlannedField | null {
-  if (!DATE_LABEL.test(f.label.trim()) || (f.kind !== "select" && f.kind !== "combobox") || f.options.length === 0) return null;
+  // Greenhouse has the year of a degree typed, beside a list of months.
+  const typedYear = (f.kind === "text" || f.kind === "number") && /\byear$/i.test(f.label.trim());
+  if (!DATE_LABEL.test(f.label.trim()) || (!typedYear && ((f.kind !== "select" && f.kind !== "combobox") || f.options.length === 0))) return null;
   if (!previous.some((p) => EDUCATION_NEIGHBOUR.test(p.label))) return null;
   const edu = profile.education[0];
   if (!edu) return null;
   const isStart = /^start/i.test(f.label.trim());
+  if (typedYear) {
+    const typed = isStart ? edu.startYear : edu.gradYear;
+    return typed ? { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "fill", key: isStart ? "education_start_date" : "graduation_date", value: String(typed), optionLabel: null, confidence: 1, note: "degree date from the profile" } : null;
+  }
   const month = isStart ? edu.startMonth : edu.gradMonth;
   const year = isStart ? edu.startYear : edu.gradYear;
   const labels = f.options.map((o) => o.label.trim());
