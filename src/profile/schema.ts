@@ -54,7 +54,8 @@ export const ProfileSchema = z.object({
         minor: z.string().optional(),
         /** Optional: many resumes give only years. A form that asks for the month is then left for the candidate. */
         startMonth: z.number().int().min(1).max(12).optional(),
-        startYear: z.number().int(),
+        /** Optional: a resume often gives only the graduation. A form that needs it asks the candidate. */
+        startYear: z.number().int().optional(),
         gradMonth: z.number().int().min(1).max(12).optional(),
         gradYear: z.number().int(),
         status: z.enum(["in_progress", "completed", "transferred"]),
