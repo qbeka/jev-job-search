@@ -5,7 +5,7 @@
  * places, and an option's words. An answer is given only when it follows. A question that can be read two ways, or
  * a country that cannot be told, gives no answer unless every reading gives the same one, and then the person is asked.
  */
-import { COUNTRIES, EEA, EU, countriesIn, countriesNamed, countriesRequired, countriesOfPosting, mayWorkByCitizenship, mayWorkUnlisted, normalizeCountry, postingCountries, regionsNamed, unreadPlace, withoutPlaces } from "../jobs/countries.js";
+import { COUNTRIES, EEA, EU, countriesIn, countriesOfCity, countriesPlaced, countriesNamed, countriesRequired, countriesOfPosting, mayWorkByCitizenship, mayWorkUnlisted, normalizeCountry, postingCountries, regionsNamed, unreadPlace, withoutPlaces } from "../jobs/countries.js";
 import { CA_PROVINCE_NAME, US_CITY, US_STATE_NAME } from "../jobs/hardFilters.js";
 import type { Job } from "../jobs/normalize.js";
 import { sponsorshipLater, type Profile } from "../profile/schema.js";
@@ -26,17 +26,21 @@ export type Standing = "free" | "later" | "may" | "none" | "unknown";
 
 const has = (list: string[], country: string) => list.some((c) => normalizeCountry(c) === country);
 /** A visa or permit that runs out, named where the candidate describes their own status. */
-const TEMPORARY = /\b(?:OPT|CPT|F-?1|J-?1|H-?1-?B|H-?4|L-?1|EAD|PGWP|student visa|graduate visa|post[- ]graduat\w+ work permit)\b/;
+const TEMPORARY = /\b(?:OPT|CPT|F-?1|J-?1|H-?1-?B1?|H-?4|L-?1|EAD|PGWP|TN|E-?3|O-?1)\b|\b(?:[Ss]tudent|[Gg]raduate|[Ww]ork|[Tt]emporary|[Ww]orking [Hh]oliday|[Ss]killed [Ww]orker|[Dd]ependent|[Ss]pouse) (?:visa|permit|authori[sz]ation)\b|\b[Pp]ost[- ][Gg]raduat\w+\b[^.]*\bpermit\b|\b[Bb]lue [Cc]ard\b|\b[Ee]mployment [Pp]ass\b|\b(?:until|through|expir\w*)\b[^.]*\b20\d\d\b/;
+/** Said of what they lack, or of what they would need or could get elsewhere. */
+const NOT_HELD = /\b(?:without|no|not|never|would|need\w*|require\w*|eligible for|elsewhere)\b/i;
+/** True when their own words say the right to work somewhere is a temporary one. Which country's is not always said, so it counts for all of them. */
+const holdsTemporary = (profile: Profile): boolean => [profile.workAuthorization.statement, ...profile.facts].some((s) => s.split(/[.;]\s+|,\s+but\s+/).some((part) => TEMPORARY.test(part) && !NOT_HELD.test(part)));
 
 export function standingIn(profile: Profile, countryName: string): Standing {
   const country = normalizeCountry(countryName);
-  const { authorizedCountries, citizenships, statement, requiresSponsorshipElsewhere } = profile.workAuthorization;
+  const { authorizedCountries, citizenships, requiresSponsorshipElsewhere } = profile.workAuthorization;
   const citizen = has(citizenships, country);
   const later = sponsorshipLater(profile);
   // A citizen who is also listed as needing a sponsor there: one of the two is a slip, and only they know which.
   if (has(later, country)) return citizen ? "may" : "later";
   if (citizen) return "free";
-  if (has(authorizedCountries, country)) return country === "United States" && TEMPORARY.test(statement) ? "may" : "free";
+  if (has(authorizedCountries, country)) return holdsTemporary(profile) ? "may" : "free";
   if (mayWorkByCitizenship(country, citizenships)) return "free";
   if (mayWorkUnlisted(country, [...authorizedCountries, ...later]) || mayWorkUnlisted(country, citizenships)) return "unknown";
   return requiresSponsorshipElsewhere ? "none" : "unknown";
@@ -46,7 +50,7 @@ export function standingIn(profile: Profile, countryName: string): Standing {
 
 const WORK = "(?:\\w+ ){0,4}?(?:work|be (?:legally |lawfully )?employed|(?:take up|begin|start|commence|accept|continue|undertake)(?: \\w+)? employment)\\b";
 const MAY_WORK = new RegExp([
-  `\\b(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|entitled|entitlement|permitted|allowed|permission|rights?|(?:legally|lawfully) able|unable|ineligible)\\b[^.?;]{0,45}?\\bto ${WORK}`,
+  `\\b(?:(?:un)?authori[sz]ed|authori[sz]ation|eligible|eligibility|entitled|entitlement|permitted|allowed|permission|rights?|(?:legally|lawfully) able|unable|ineligible)\\b[^.?;]{0,45}?\\bto ${WORK}`,
   "\\b(?:authori[sz]ed|authori[sz]ation|eligible|eligibility|entitled|permitted|permission) for (?:\\w+ ){0,3}(?:work|employment)\\b",
   "\\b(?:work|employment|immigration)[- ](?:authori[sz]ation|authori[sz]ed|eligibility|eligible|rights?|permission)\\b|\\bworking rights\\b",
   "\\b(?:legally|lawfully) (?:work(?:ing)?|be employed|employed)\\b|\\bright[- ]to[- ]work\\b|\\bwork (?:legally|lawfully)\\b",
@@ -57,6 +61,8 @@ const MAY_WORK = new RegExp([
 /** Working in a certain way, which is no question of rights: "Are you able to work from home?" */
 const WAY_OF_WORKING = /\bwork (?:\w+ ){0,2}?(?:from home|on-?\s?site|remotely|weekends?|nights?|evenings?|overtime|shifts?|holidays|in[- ](?:the |our |an )?(?:office|person))\b/i;
 const PAPER = "H-?1-?B1?|OPT|CPT|F-?1|J-?1|L-?1[AB]?|L-?2|H-?4|O-?1|E-?3|TN|EAD|PGWP|DACA|TPS";
+/** The same questions in languages this does not read. They are known by these words, and held. */
+const ELSEWISE = /autoris[\p{L}().·-]* (?:\p{L}+ )?(?:à|a) (?:\p{L}+ )?(?:travailler|occuper)|travailler (?:légalement|legalement)|(?:légalement|legalement|droit de|droit d['\u2019]) ?(?:\p{L}+ )?travail|autorisation de travail|permis (?:de|d['\u2019])|parrain|citoyen|nationalité|résident permanent|arbeitserlaubnis|arbeitsgenehmigung|arbeitsberechtig|arbeitsvisum|aufenthalt|berechtigt|(?:dürfen|darfst) (?:\p{L}+ ){0,6}arbeiten|\bvisum\b|staatsbürger|staatsangehörig|autorizad\p{L}* (?:\p{L}+ )?(?:para|a) |(?:trabajar|trabalhar) legalmente|(?:legalmente|derecho a|direito (?:de|a)) ?(?:\p{L}+ )?(?:trabaj|trabalh)|(?:permiso|autorización|autorizacion|visado) (?:de|para) trab|(?:autorização|autorizacao|visto|permissão) (?:de|para) trab|patroc[ií]ni|ciudadan|cidad(?:ão|ania)|nacionalidad|autorizzat\p{L}* a|permesso di|diritto di lavor|cittadin|sponsorizza|werkvergunning|verblijfsvergunning|tewerkstelling|(?:gerechtigd|toestemming) (?:\p{L}+ ){0,3}(?:te|om) |pozwoleni\p{L}* na prac|uprawni\p{L}* do prac|obywatel|arbetstillstånd|arbejdstilladelse|arbeidstillatelse|työlupa|çalışma izni|vatandaş|就労|ビザ|在留|签证|簽證|工作许可|工作許可|비자|취업|разрешени\p{L}* на работу|гражданств|виз[аыу]|تصريح عمل|تأشيرة/iu;
 const PERMIT = new RegExp(`\\b(?:on|an?) (?:an? )?(?:${PAPER})\\b|\\b(?:employment|work|S|E) pass\\b|\\bindefinite leave\\b|\\bsettled status\\b|\\bimmigration control\\b|\\b(?:residency|residence|resident|immigration) status\\b|\\biqama\\b|\\bdocument\\w* to work\\b|\\bpermis de travail\\b|\\bdroit de travailler\\b|\\bparrainage\\b|\\bArbeits(?:erlaubnis|genehmigung)|\\bAufenthalts|\\bVisum\\b|\\bpermiso de trabajo\\b|${/\b(?:work(?:ing)?|employment|residence|immigration|valid|open)[- ](?:visa|permit|pass)\b|\bvisa\b|\bwork permit\b|\bpermit to work\b/i.source}`, "i");
 const SPONSOR = /\bspon(?!t)\w*|\bimmigration[- ](?:related )?(?:support|assistance|help|petition)|\bemployment-based petition/i;
 /** What a person may need: a sponsor, a visa, a permit, an authorization the employer has to arrange. */
@@ -68,7 +74,7 @@ const FUTURE_WORDS = /\b(?:future|ever|later|at any (?:time|point)|sometime|goin
 const NOT = /\b(?:not|never|no longer|unable|cannot|can['’]?t|don['’]?t|won['’]?t|doesn['’]?t|isn['’]?t|aren['’]?t|wouldn['’]?t|without|no|lack|neither|nor|free (?:of|from)|ineligible|unauthori[sz]ed)\b/gi;
 const WITHOUT = /\b(?:without|no|not|never|free (?:of|from)|don['’]?t|won['’]?t)\b[^.?;]{0,60}?(?:spons?or|immigration[- ](?:related )?(?:support|assistance|help)|\bvisas?\b|\bpermit\b|(?:employer|company) (?:support|assistance))|\bindependent(?:ly)? of\b[^.?;]{0,20}spons?or|\bspons?orship[- ]free\b/i;
 const CITIZEN = {
-  test: (s: string): boolean => /\b(?<!\b(?:senior|corporate|good|global|digital) )citizens?(?:hip)?\b(?! (?:science|scientist|developer|service|journalis))|\bnationality\b|\b(?:foreign|dual) nationals?\b|\bnationals? of\b|\bpermanent residen(?:t|ts|ce|cy)\b|\bgreen card\b|\bu\.?s\.? persons?\b/i.test(s)
+  test: (s: string): boolean => /\bnon-?citizens?\b|\bprotected individual\b|\b(?<!\b(?:senior|corporate|good|global|digital) )citizens?(?:hip)?\b(?! (?:science|scientist|developer|service|journalis))|\bnationality\b|\b(?:foreign|dual) nationals?\b|\bnationals? of\b|\bpermanent residen(?:t|ts|ce|cy)\b|\bgreen card\b|\bu\.?s\.? persons?\b/i.test(s)
     || /\bPLACE(?: or PLACE)* (?:nationals?\b(?! (?:insurance|guard|id\b|health|security|service|diploma|certif))|passport)|\bpassport (?:of|from|issued)\b/i.test(withoutPlaces(s)),
 };
 const ASKS = /^(?:\W*(?:and|or|but|also|if (?:so|yes|no|not)|in the future|at the moment|currently|as of [^,]{1,25}|(?:for|to) [^,]{1,40}),?\s+)*(?:are|is|do|does|did|will|would|can|could|have|has|may|might|am|should)\b/i;
@@ -79,7 +85,7 @@ const OPEN = /^\W*(?:what|which|when|how|why|where|who|in which|under which|desc
 const INSTRUCTS = /\b(?:select|answer|choose|check|mark|tick|put|enter|say|respond|indicate|pick|click|reply|write|type)\b[^.?]{0,25}\b["'“‘]?(?:yes|no)\b["'”’]?|\b(?:yes|no)["'”’]?\s*(?:=|means|if\b|when\b|indicates)/i;
 /** Asks whether the person accepts a rule, not whether it is true of them. */
 const ACCEPTS = /\b(?:understand|acknowledge|aware|agree|accept|okay|ok with|comfortable|happy|fine with|willing|proceed|still (?:wish|want|interested)|read)\b/i;
-const ACCEPTS_FIRST = /^\W*(?:do|are|have|can|will|would) you (?:\w+ )?(?:understand|acknowledge|aware|agree|accept|okay|ok|comfortable|happy|fine|proceed|still|read)\b/i;
+const ACCEPTS_FIRST = /^\W*(?:do|are|have|can|will|would) you (?:\w+ )?(?:understand|acknowledge|aware|agree|accept|okay|ok|comfortable|happy|fine|proceed|still (?:wish|want|interested|like|willing)|read)\b/i;
 const ABOUT_OTHERS = /\b(?:spouse|partner|dependents?|dependants?|family|child(?:ren)?|relatives?)\b/i;
 const PAST = /\b(?:have you (?:ever|previously)|did you|were you|had you|been (?:sponsored|denied|refused)|previously|in the past)\b/i;
 const YOU = /\b(?:you|your|yourself|i|i'm|i’m|my|me|candidate|candidates|applicant|applicants)\b/i;
@@ -87,7 +93,7 @@ const LASTING = /\b(?:permanent(?:ly)?|indefinite(?:ly)?|unlimited)\b/i;
 const NO_LIMITS = /\bunrestricted\b|\bwithout (?:any )?(?:restrictions?|limitations?)\b|\bno restrictions?\b|\bany employer\b|\bongoing basis\b|\bfull duration\b|\bentire duration\b|\bminimum of \d|\bat least \d/i;
 
 /** What the candidate is, for one reading of a question: null when it does not follow. */
-type Facts = { standing: Standing; citizen: boolean; livesThere: boolean; resident: boolean };
+type Facts = { standing: Standing; citizen: boolean; livesThere: boolean; resident: boolean; /** The profile names no citizenship at all, so "not a citizen" does not follow. */ uncited: boolean };
 type Reading = (f: Facts) => YesNo | null;
 const yes = (b: boolean): YesNo => (b ? "Yes" : "No");
 const flip = (v: YesNo | null): YesNo | null => (v === null ? null : yes(v === "No"));
@@ -153,12 +159,12 @@ function strangeWords(c: string, more: RegExp | null = null): string[] {
 /** Being allowed in a place, followed by more: whoever is not allowed there is not that and more either. */
 const IN_A_PLACE = /^(?: (?:full[- ]?time|legally|lawfully|here))? ?(?:in|within|at|here|here in)\b/i;
 /** What is done to a visa one has. */
-const CHANGES = /\b(?:extend\w*|extension|renew\w*|transfer\w*|cancel\w*)\b/i;
+const CHANGES = /\b(?:extend\w*|extension|continued|renew\w*|transfer\w*|cancel\w*)\b/i;
 /** A visa or permit that is already theirs, and what happens to it. */
 const OWN_PAPER = /\byour (?:\w+ )?(?:visas?|(?:work )?permits?|sponsor\w*)\b|\b(?:on|have|hold|holding|possess) (?:an? |any )?(?:\w+ ){0,2}(?:visas?|permits?)\b[^?]*\b(?:requir|need)/i;
 
 /** Another employer, a job they have, or a case that is only supposed: not where they stand for this one. */
-const NOT_THIS_JOB = /\bcurrent (?:job|role|position|employ\w*)\b|\bcurrently employed\b|\byour employer\b|\bown the right\b|\bon your own\b|\bright to work permit\b|\bemployment rights?\b(?! in\b)|^\W*(?:should|if) you\b|^\W*would you (?:work|take|join|start|continue|still)\b/i;
+const NOT_THIS_JOB = /\bcurrent (?:job|role|position|employ\w*)\b|\bcurrently employed\b|\byour employer\b|\bown the right\b|\bon your own\b|\bright to work permit\b|\bemployment rights?\b(?! in\b)|^\W*(?:should|if) you\b|\bever not\b|\bby (?:an?|another|your) (?:employer|company)\b|^\W*would you (?:work|take|join|start|continue|still)\b/i;
 /** Visas only some may ever have. To need a sponsor is not to need one of these. */
 const ONE_KIND = /\b(?:TN|E-?3|O-?1|L-?1|J-?1|F-?1|OPT|CPT)\b/;
 
@@ -257,6 +263,7 @@ function readCitizen(c: string): Reading | null {
   const citizen = person || /\bcitizen|\bnational/i.test(list);
   if (/\band\b/i.test(list)) return HOLD;
   return (f) => {
+    if (f.uncited) return null;
     if (citizen && f.citizen) return "Yes";
     if (!more) return "No";
     if (/RESIDENT|PERSON/.test(t) && f.resident) return "Yes";
@@ -272,7 +279,15 @@ function readSentence(sentence: string): Reading | null {
   const s = sentence.replace(/\b(?:do|does)(?: not|n't)(?: (?:now|currently|presently))?,? (?:and|nor|or) (?:i )?(?:will(?: not|n't)?|won't)\b/gi, "will not")
   // Being able to prove a right is having it.
     .replace(/,?\s*\b(?:and|if so,?) (?:can|could|will|would) you (?:be able to )?(?:provide|show|submit|present) (?:valid |written |legal )?(?:proof|evidence|documentation|verification)(?: of (?:this|it|the same))?(?=\W*$)/i, "")
-    .replace(/\b(?:(?:can|could|will|would) you(?: be able to)?|are you able to) (?:provide|show|submit|present|furnish|produce) (?:valid |written |legal |satisfactory )?(?:proof|evidence|documentation|documents|verification) of (?:your )?(?=(?:\w+ ){0,2}(?:right|eligib|authori|permission|entitle))/i, "do you have ");
+    .replace(/\b(?:(?:can|could|will|would) you(?: be able to)?|are you able to) (?:provide|show|submit|present|furnish|produce) (?:valid |written |legal |satisfactory )?(?:proof|evidence|documentation|documents|verification) of (?:your )?(?=(?:\w+ ){0,2}(?:right|eligib|authori|permission|entitle))/i, "do you have ")
+    // "A US citizen or otherwise authorized to work in the US": the wider of the two is what is asked.
+    .replace(/^(\W*are you (?:currently |either )?)((?:an? )?[^?]*?\b(?:citizens?|residents?|card holders?)),? or (?:are you )?(?:otherwise )?(?=((?:legally |lawfully |currently )*(?:authori[sz]ed|eligible|entitled|permitted) to work\b.*))/i, (all: string, lead: string, list: string, wider: string) => {
+      const only = withoutPlaces(list).split(/[\s,/]+/).every((w) => /^(?:PLACE|an?|the|of|or|citizens?|lawful|legal|permanent|residents?|green|card|holders?)$/i.test(w));
+      const there = countriesNamed(wider);
+      return only && !/\bresidents?\b/i.test(list.replace(/permanent residents?/gi, "")) && countriesNamed(list).every((c) => there.length === 1 && there[0] === c) ? lead : all;
+    });
+  const weSponsor = /^\W*(?:will|would|do|does) (?:we|the company|our company|the employer) (?:need|have) to sponsor you(?: (?:now|or|and|,|in the future|to work (?:here|in (?:the )?PLACE)|for (?:an? )?(?:work |employment )?visa))*\W*$/i.test(withoutPlaces(s));
+  if (weSponsor) return (f) => (f.standing === "later" && !FUTURE_WORDS.test(s) ? null : needsSponsor(f));
   const joint = JOINT.exec(s);
   if (joint) {
     const left = s.slice(0, joint.index);
@@ -334,7 +349,7 @@ export function questionOf(f: Asked, job: Pick<Job, "company">): Question | null
   // The question stands in the label; a box or an option that only says "Yes" has it above.
   for (const [text, rest] of [[label, `${section} ${hint}`], [section, `${label} ${hint}`]] as const) {
     if (text === section && (label.includes("?") || label.split(" ").length > 6)) break;
-    const q = readText(text, rest);
+    const q = readText(text, rest, f.kind === "text" || f.kind === "textarea");
     if (q) return q;
   }
   return null;
@@ -356,11 +371,14 @@ function beside(read: Reading, asides: string[], about: Question["about"]): Read
   };
 }
 
-function readText(text: string, rest: string): Question | null {
+const HEADS_NEED = /^(?:PLACE )?(?:(?:visa|immigration|employment|work) )?(?:visa )?sponsorship(?: (?:required|needed|necessary))?(?: (?:in|for) (?:the )?PLACE)?$/i;
+const HEADS_MAY = /^(?:PLACE )?(?:legal )?(?:(?:work|employment) (?:authori[sz]ation|eligibility)|right to work|work(?:ing)? rights?|authori[sz]ation to work|(?:legally )?(?:authori[sz]ed|eligible|entitled) to work)(?: (?:in|for) (?:the )?PLACE)?$/i;
+
+function readText(text: string, rest: string, written: boolean): Question | null {
   if (!text) return null;
-  const bare = text.replace(/\b(?:please )?(?:answer|select|indicate|choose|respond|reply)(?: with)? ["']?yes["']? or ["']?no["']?\s*[:,.-]?\s*/gi, "").replace(/\s*[([][^)\]]*[)\]]/g, " ").replace(/\*+[^*]*\*+/g, " ").replace(/\*/g, " ").replace(/\s+([?.,!])/g, "$1").replace(/\s+/g, " ").trim();
+  const bare = text.replace(/\b(citizens?|nationals?|residents?) of (?:any (?:one )?of )?the following(?: countries)?\s*:\s*/gi, "$1 of ").replace(/\b(?:please )?(?:answer|select|indicate|choose|respond|reply)(?: with)? ["']?yes["']? or ["']?no["']?\s*[:,.-]?\s*/gi, "").replace(/\s*[([][^)\]]*[)\]]/g, " ").replace(/\*+[^*]*\*+/g, " ").replace(/\*/g, " ").replace(/\s+([?.,!])/g, "$1").replace(/\s+/g, " ").trim();
   const asides = [...[...text.matchAll(/[([]([^)\]]*)[)\]]|\*+([^*]+)\*+/g)].map((m) => m[1] ?? m[2] ?? ""), rest];
-  const topic = (s: string) => (MAY_WORK.test(s) && !(WAY_OF_WORKING.test(s) && !/authori|legal|lawful|\bright/i.test(s))) || NEEDS.test(s) || SPONSOR.test(s) || CITIZEN.test(s) || PERMIT.test(s);
+  const topic = (s: string) => ELSEWISE.test(s) || (MAY_WORK.test(s) && !(WAY_OF_WORKING.test(s) && !/authori|legal|lawful|\bright/i.test(s))) || NEEDS.test(s) || SPONSOR.test(s) || CITIZEN.test(s) || PERMIT.test(s);
   if (!topic(text)) return null;
   const about = (s: string): Question["about"] => {
     const needs = NEEDS.exec(s);
@@ -372,7 +390,12 @@ function readText(text: string, rest: string): Question | null {
   const make = (kind: Question["kind"], read: Reading, asked: string): Question => ({ kind, read: kind === "yesno" && read !== HOLD ? beside(read, asides, about(asked)) : read, asked, around: `${text.replace(asked, " ")} ${rest}`, about: about(asked) });
   // What a question supposes ("If hired," "If you are a foreign national,") does not change what is true.
   const supposed = /(^|[.?!]\s+)if (?:(?:yes|no|so|not)|(?:you(?:'re| are| were)? )?(?:offered|hired|selected|successful|employed|(?:not )?an? (?:\w+ ){0,2}(?:foreign national|citizen|national))[^,?.]*),?\s+(?=(?:are|is|do|does|will|would|can|could|have|has|may)\b)/gi;
-  const sentences = bare.replace(supposed, "$1").split(/(?<=[?!])\s*|(?<=[.;])\s+|:\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
+  // "If you are a US citizen, do you need a sponsor?" asks nothing of anyone else.
+  const citizensOnly = /(?:^|[.?!]\s+)if you(?:'re| are) an? (?:\w+ ){0,2}(?<!foreign )(?:citizen|national)\b/i.test(bare);
+  // "When hired, will you need a sponsor?" asks about that day, and of someone who needs one later it is not plain which.
+  const thatDay = /(^|[.?!]\s+)(?:when|once|upon) (?:you(?:'re| are) )?(?:being )?hired,?\s+(?=(?:will|would|do|are) you\b)/i;
+  const onThatDay = thatDay.test(bare);
+  const sentences = bare.replace(thatDay, "$1").replace(supposed, "$1").split(/(?<=[?!])\s*|(?<=[.;])\s+|:\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
   const asking = sentences.filter((s) => s.endsWith("?") || ASKS.test(s));
   const relevant = asking.filter(topic);
   // Another thing asked in the same field, which one yes or no would answer too.
@@ -387,10 +410,13 @@ function readText(text: string, rest: string): Question | null {
     if (FOLLOW_UP.test(bare) && !/\bplease (?:confirm|indicate)\b/i.test(bare)) return make("open", HOLD, bare);
     if (OPEN.test(bare)) return make("open", HOLD, bare);
     if (ACCEPTS.test(bare) && !/\b(?:i am|i'm|you are) (?:\w+ )?(?:authori|eligib|entitl)/i.test(bare)) return null;
-    // A heading over a yes and a no: "Sponsorship", "Work authorization (US)", "Visa sponsorship required".
-    if (bare.split(" ").length <= 5 && !YOU.test(bare)) {
-      const read: Reading | null = WITHOUT.test(bare) ? HOLD : SPONSOR.test(bare) || NEEDS.test(bare) ? needsSponsor : MAY_WORK.test(bare) ? canWork : null;
-      return read ? make("yesno", read, bare) : make("open", HOLD, bare);
+    // A heading over a yes and a no: "Sponsorship", "Work authorization (US)", "Visa sponsorship required". Only these
+    // few, and only over a choice: "Sponsorship type", "Temporary work authorization" or a box to write in ask for more.
+    if (!YOU.test(bare)) {
+      const t = withoutPlaces(bare).replace(/[\s:.-]+$/, "").replace(/^\W+/, "");
+      const plain = !written && !/\b(?:enter|type|specify|provide|describe|details?|which|what|list|state|number|date)\b/i.test(rest) && !OPEN.test(rest);
+      const read: Reading = !plain ? HOLD : HEADS_NEED.test(t) ? needsSponsor : HEADS_MAY.test(t) ? canWork : HOLD;
+      return make(plain && read === HOLD && !written && bare.split(" ").length > 5 ? "yesno" : read === HOLD ? "open" : "yesno", read, bare);
     }
     // A statement to confirm: "I am authorized to work in Canada", "Please confirm that you are authorized to work in the US".
     const said = sentences.filter((s) => topic(s) && YOU.test(s) && !/\bif\b/i.test(s));
@@ -408,7 +434,8 @@ function readText(text: string, rest: string): Question | null {
   const known = reads.filter((r): r is Reading => !!r);
   if (!known.length) return null;
   // Several questions in one field have one answer only when it is the same for each.
-  return make("yesno", (f) => known.reduce<YesNo | null>((v, r, i) => (i && r(f) !== v ? null : r(f)), null), asked);
+  const all: Reading = (f) => known.reduce<YesNo | null>((v, r, i) => (i && r(f) !== v ? null : r(f)), null);
+  return make("yesno", citizensOnly || onThatDay ? (f) => ((citizensOnly && !f.citizen) || (onThatDay && f.standing === "later") ? null : all(f)) : all, asked);
 }
 
 /* ---------- which country it means ---------- */
@@ -417,7 +444,7 @@ const LIVES_THERE = /\b(?:country|place|location|state|region)\b[^.?]{0,25}\byou
 const WILL_LIVE = /\byou (?:will|would|plan to|intend to|wish to|expect to|are going to)(?: \w+)? (?:reside|live|be (?:residing|living|located|based))\b|\brelocat/i;
 /** "That country": the one an earlier answer picked, which may be the person's own or one of the posting's. */
 const THAT_ONE = /\b(?:that|this|the (?:above|selected|chosen|same|listed|stated|indicated|mentioned)) (?:country|location)\b|\bcountry (?:you )?(?:selected|chosen|chose|listed|stated|indicated|mentioned|above)\b/i;
-const NOT_THERE = /\b(?:outside(?: of)?|other than|besides|except|excluding|apart from|any (?:other )?(?:country|location)|every country|all (?:countries|locations)|anywhere|worldwide|globally|other countries|another country|multiple countries)\b/i;
+const NOT_THERE = /\b(?:outside(?: of)?|other than|besides|except|excluding|apart from|any (?:other )?(?:country|location)|every country|all (?:countries|locations)|anywhere|worldwide|globally|other countries|another country|(?:multiple|several|two|three|both|many|different) countries|more than (?:one|1) country|second country)\b/i;
 /** Papers only one country gives. */
 const US_PAPERS = /\bH-?1-?B\b|\bE-?3 visa\b|\bOPT\b|\bCPT\b|\bSTEM extension\b|\bgreen card\b|\bTN\b|\bF-?1\b|\bEAD\b|\bITAR\b/;
 
@@ -452,7 +479,10 @@ function placesOfPosting(asked: string, job: Job, form: FormFields): Places {
   if (countries.length) {
     // "Remote, worldwide" beside an office: the job may be done from anywhere.
     if (remoteAnywhere) return nowhere;
-    let all = countries;
+    // "London" beside "based in London, Ontario": the posting's words say which one, or that it is not plain.
+    let all = union(countries, countriesOfCity(job.locations, job.description));
+    // "Toronto" and "Remote" beside "remote in the US": the remote one is somewhere else.
+    if (job.locations.some((l) => /\bremote\b/i.test(l) && !countriesIn(l).length)) all = union(all, countriesPlaced(job.description));
     const required = countriesRequired(job.description);
     // "Petah Tikva, IL" and "Naperville, IL" look alike: the posting's own words say which.
     all = union(all, countriesNamed(job.description ?? "").filter((c) => job.locations.some((l) => new RegExp(`,\\s*${COUNTRIES[c]?.code}\\s*$`).test(l))));
@@ -499,12 +529,15 @@ export function placesOf(q: Question, job: Job, profile: Profile, form: FormFiel
 
 /* ---------- what is true ---------- */
 
+const uncited = (profile: Profile): boolean => !profile.workAuthorization.citizenships.some((c) => c.trim());
+
 function factsFor(profile: Profile, country: string): Facts {
   const { statement, citizenships } = profile.workAuthorization;
   const own = [statement, ...profile.facts, ...profile.answers.map((a) => `${a.question} ${a.answer}`)].filter((s) => countriesNamed(s).includes(country));
   return {
     standing: standingIn(profile, country),
     citizen: has(citizenships, country),
+    uncited: uncited(profile),
     livesThere: residenceOf(profile) === country,
     resident: own.some((s) => /\b(?:i am|i'm|i hold|i have|as)\b[^.]{0,40}\b(?:permanent residen(?:t|ce|cy)|green card)\b/i.test(s) && !/\b(?:not|no|never|applying|applied|pending)\b/i.test(s)),
   };
@@ -517,7 +550,7 @@ function over(places: Places, profile: Profile, value: (f: Facts) => YesNo | nul
   const { citizenships, authorizedCountries } = profile.workAuthorization;
   const one = (c: string) => value(factsFor(profile, c));
   const region = (list: string[]): YesNo | null => {
-    const free: Facts = { standing: "free", citizen: citizenships.some((c) => EU.includes(normalizeCountry(c))), livesThere: false, resident: false };
+    const free: Facts = { uncited: uncited(profile), standing: "free", citizen: citizenships.some((c) => EU.includes(normalizeCountry(c))), livesThere: false, resident: false };
     if (about === "citizenship") return value({ ...free, citizen: citizenships.some((c) => list.includes(normalizeCountry(c))), standing: citizenships.some((c) => list.includes(normalizeCountry(c))) ? "free" : "none" });
     // "The EU", for someone who may work in all of it.
     if ((list === EU || list === EEA) && (has(authorizedCountries, "European Union") || has(authorizedCountries, "EU") || citizenships.some((c) => EU.includes(normalizeCountry(c))))) return value(free);
@@ -551,10 +584,12 @@ export const polarity = (label: string): YesNo | null => (/^\s*yes\b/i.test(labe
 /** A yes or a no by another word, when that word is all the option says. */
 const OTHER_YES = /^\W*(?:true|y|i do|i will|i am|i would|i have|correct|affirmative|oui|ja|s[ií])\W*$/i;
 const OTHER_NO = /^\W*(?:false|n|i (?:do|will|am|would|have) not|i (?:don|won|haven)['\u2019]t|incorrect|negative|non|nein)\W*$/i;
-const sideOf = (label: string): YesNo | null => polarity(label) ?? (OTHER_YES.test(label) ? "Yes" : OTHER_NO.test(label) ? "No" : null);
-const bareWord = (s: string) => /^\s*(?:yes|no)\s*[.!]?\s*$/i.test(s) || OTHER_YES.test(s) || OTHER_NO.test(s);
+/** "1 - Yes", "2) No": the number is the list's, not the answer's. */
+const unnumbered = (s: string) => s.replace(/^\s*\(?(?:\d{1,2}|[A-Da-d])\s*[-.):\u2013\u2014]\s*(?=(?:yes|no)\b)/i, "");
+const sideOf = (l: string): YesNo | null => { const label = unnumbered(l); return polarity(label) ?? (OTHER_YES.test(label) ? "Yes" : OTHER_NO.test(label) ? "No" : null); };
+const bareWord = (l: string) => { const s = unnumbered(l); return /^\s*(?:yes|no)\s*[.!]?\s*$/i.test(s) || OTHER_YES.test(s) || OTHER_NO.test(s); };
 /** The option without the yes or no it begins with. "No work authorization" begins with none. */
-const afterYesNo = (text: string) => tidyText(text).replace(/^\s*(?:yes|no)\b\s*(?:[,.:;(\u2013\u2014-]+\s*|$|(?=(?:i|i'm|but|and|because|as)\b))/i, "").replace(/\)$/, "");
+const afterYesNo = (text: string) => tidyText(unnumbered(text)).replace(/^\s*(?:yes|no)\b\s*(?:[,.:;(\u2013\u2014-]+\s*|$|(?=(?:i|i'm|but|and|because|as)\b))/i, "").replace(/\)$/, "");
 const NOT_APPLICABLE = /^\W*(?:n\/?a|not applicable|none)\W*$/i;
 /** A status with a name. Nobody is given one the profile does not mention. */
 const PAPERS: [RegExp, RegExp][] = ([
@@ -590,7 +625,7 @@ function claimPart(p: string, profile: Profile, context: string): boolean | null
   if (/\b(?:elsewhere|anywhere else|other countr|outside|any other)\b/i.test(p)) return null;
   // "EU/EEA/UK citizen", "Irish or British citizen": any one of them.
   const areas = regionsNamed(p).flat();
-  if (/^(?:(?:i am|i'm|i hold|i have) )?(?:an? )?(?:PLACE|or|\/|,|\s)+(?:citizens?|citizenship|nationals?)$/i.test(withoutPlaces(p)) && (areas.length || named.length > 1)) return [...areas, ...named].some((c) => has(profile.workAuthorization.citizenships, c));
+  if (/^(?:(?:i am|i'm|i hold|i have) )?(?:an? )?(?:PLACE|or|\/|,|\s)+(?:citizens?|citizenship|nationals?)$/i.test(withoutPlaces(p)) && (areas.length || named.length > 1)) return uncited(profile) ? null : [...areas, ...named].some((c) => has(profile.workAuthorization.citizenships, c));
   if (areas.length) return null;
   const facts = (named.length ? named : [context]).map((c) => factsFor(profile, c));
   const each = facts.map((f): boolean | null => {
@@ -603,6 +638,7 @@ function claimPart(p: string, profile: Profile, context: string): boolean | null
     const may = MAY_WORK.test(p) || /\b(?:authori[sz]ed|eligible)\b/i.test(p);
     // "Not a citizen, authorized to work": which of the two is denied?
     if (nots === 1 && may && CITIZEN.test(p)) return null;
+    if (f.uncited && CITIZEN.test(p)) return null;
     if (nots > 1 && !(nots === 2 && /\bnot\b.*\bwithout\b/i.test(p))) return null;
     // "Not authorized to work without sponsorship"
     if (nots === 2) return free ? false : none ? true : null;
@@ -634,6 +670,7 @@ const OPTION_WORDS = /^(?:citizens?|citizenship|nationals?|resident|residents|re
 /** When an answer about a sponsor is a time and nothing else: "Yes, now", "Yes, in the future". */
 function timeOnly(said: string, t: Pick<Truth, "places"> & Partial<Pick<Truth, "question">>, profile: Profile): boolean | null {
   const s = said.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+  if (t.question?.about === "sponsorship" && /^not (?:now|currently) (?:or|and|nor) (?:not )?(?:ever |later |)(?:in (?:the )?future)?$/.test(s)) return same(t.places.countries.map((c) => standingIn(profile, c)).map((st) => (st === "free" ? true : st === "none" || st === "later" ? false : null)));
   if (t.question?.about !== "sponsorship" || !/^(?:now|currently|today|in the future|in future|later|at some point|at any time|or|and|either|both|\s)+$/.test(s)) return null;
   const now = /now|currently|today/.test(s);
   const later = /future|later|point|any time/.test(s);
@@ -659,6 +696,8 @@ function unheardOf(text: string, profile: Profile): boolean {
   return (PAPERS.some(([re, loose]) => re.test(text) && !loose.test(own)) || (lasting.test(text) && !lasting.test(own))) && !WITHOUT.test(text) && !NEEDS.test(text);
 }
 
+export const LEFTOVER = /^\W*(?:others?(?: \(?please (?:specify|explain)\)?)?|neither(?: of (?:the above|these))?|none of (?:the above|these))\W*$/i;
+
 /**
  * The one option that is true, when the profile settles it: a plain yes or no, or the only statement that is true
  * while every other is false. Null when none or several could be.
@@ -676,6 +715,16 @@ export function trueOption<T extends { label: string }>(options: T[], t: Truth, 
     }
     if (real.some((o) => sideOf(o.label))) return null;
   }
+  // "Other" is not for someone an option fits. "Neither" is for whom every other one is false.
+  const rest = real.filter((o) => LEFTOVER.test(o.label));
+  if (rest.length === 1 && real.length > 2) {
+    const named = real.filter((o) => o !== rest[0]);
+    const said = named.map((o) => claimOf(o.label, t, profile, true));
+    if (said.includes(null)) return null;
+    const fit = named.filter((_, i) => said[i] === true);
+    if (fit.length) return fit.length === 1 && !unheardOf(fit[0]!.label, profile) ? fit[0]! : null;
+    return /^\W*(?:neither|none of (?:the|these))/i.test(rest[0]!.label) ? rest[0]! : null;
+  }
   const judged = real.map((o) => claimOf(o.label, t, profile, true));
   return judged.filter((v) => v === true).length === 1 && judged.every((v) => v !== null) ? real[judged.indexOf(true)]! : null;
 }
@@ -692,6 +741,9 @@ export function rightsAsk(t: Truth): string {
   return t.question.about === "sponsorship" ? `Will you need sponsorship to work in ${where}, now or later?` : `Do you have the right to work in ${where}?`;
 }
 
+/** Their own statement, all of it. A piece of one can say the opposite: "a United States citizen" stands in "I am not a United States citizen". */
+const sameWords = (a: string, b: string): boolean => { const bare = (x: string) => x.toLowerCase().replace(/[\s.]+/g, " ").trim(); return bare(a) !== "" && bare(a) === bare(b); };
+
 /**
  * Why an answer about the right to work may not go in, or null when it may. A yes or a no has to be the true one,
  * and words beside it must not say anything false. Whoever answered is held to this: JEV, the writer, the memory.
@@ -700,9 +752,9 @@ export function refuseRights(t: Truth, value: string, profile: Profile, ownAnswe
   const said = sideOf(value);
   const says = `the answer "${value.slice(0, 30)}"`;
   const where = t.places.countries.length === 1 ? t.places.countries[0]! : listed(t.places.countries) || "this job";
-  const own = ownAnswer !== null && (polarity(ownAnswer) !== null ? polarity(ownAnswer) === said : ownAnswer.trim().toLowerCase() === value.trim().toLowerCase());
+  const own = ownAnswer !== null && (sameWords(ownAnswer, value) || (bareWord(value) && polarity(ownAnswer) !== null && polarity(ownAnswer) === said));
   const claim = claimOf(value, t, profile) === false ? false : claimOf(value, t, profile, true);
-  const quoted = profile.workAuthorization.statement.toLowerCase().includes(value.trim().toLowerCase()) && value.trim().length > 12;
+  const quoted = sameWords(profile.workAuthorization.statement, value);
   if (claim === false && !quoted) return `${says} does not match the profile for ${where}`;
   if (t.question.kind === "open") {
     if (own || quoted) return null;

@@ -191,6 +191,8 @@ const OFFICE_WORDS = /^(?:remote|hybrid|on-?site|office|head ?office|headquarter
 const PLAINLY_NA = /\b(?:new york|nyc|san francisco|sf|toronto|montr[eé]al|vancouver|seattle|chicago|los angeles|united states|usa?)\b/i;
 /** Postal codes that are also the code of a country, and which one. */
 const TWO_CODES: Record<string, string> = { CA: "Canada", DE: "Germany", IN: "India", IL: "Israel" };
+/** Towns of California this is sure of. "Kelowna, CA" and "Vaughan, CA" are in Canada, and there is a Richmond in both. */
+const CALIFORNIA = /^(?:(?:greater|downtown|south|north|east|west) )?(?:alameda|aliso viejo|anaheim|bakersfield|berkeley|beverly hills|brea|brisbane|burbank|burlingame|calabasas|camarillo|campbell|carlsbad|carson|chula vista|corona|costa mesa|culver city|cupertino|cypress|daly city|davis|dublin|el segundo|emeryville|escondido|folsom|foster city|fremont|fresno|fullerton|gardena|glendale|goleta|hawthorne|hayward|huntington beach|inglewood|irvine|la jolla|laguna beach|lake forest|livermore|long beach|los altos|los angeles|los gatos|manhattan beach|marina del rey|menlo park|milpitas|mission viejo|modesto|mojave|monterey|mountain view|napa|newark|newport beach|novato|oakland|oceanside|orange|palmdale|palo alto|pasadena|petaluma|playa vista|pleasanton|pomona|poway|rancho cordova|redondo beach|redwood city|riverside|roseville|sacramento|salinas|san (?:bernardino|bruno|carlos|clemente|diego|dimas|fernando|francisco|gabriel|jose|juan capistrano|leandro|luis obispo|marcos|mateo|rafael|ramon)|santa (?:ana|barbara|clara|clarita|cruz|fe springs|maria|monica|rosa)|santee|scotts valley|sherman oaks|simi valley|south san francisco|stanford|stockton|sunnyvale|temecula|thousand oaks|torrance|tustin|union city|vacaville|vallejo|van nuys|venice|ventura|walnut creek|west hollywood|westlake village|woodland hills|bay area|san francisco bay area|silicon valley|sf|la)$/i;
 const DELAWARE = /\b(?:wilmington|dover|newark|new castle|lewes|middletown|rehoboth)\b/i;
 const INDIANA = /\b(?:indianapolis|fort wayne|bloomington|evansville|south bend|carmel|fishers|west lafayette|lafayette|muncie|terre haute|columbus|elkhart|gary|warsaw|crane|kokomo|anderson|noblesville)\b/i;
 const CODES3: Record<string, string> = { USA: "United States", CAN: "Canada", IND: "India", GBR: "United Kingdom", DEU: "Germany", GER: "Germany", FRA: "France", SGP: "Singapore", IRL: "Ireland", AUS: "Australia", NLD: "Netherlands", ESP: "Spain", POL: "Poland", CHE: "Switzerland", ISR: "Israel", SWE: "Sweden", BRA: "Brazil", MEX: "Mexico", JPN: "Japan" };
@@ -252,6 +254,21 @@ function pieceOf(text: string): Piece {
 }
 
 /**
+ * A list of nothing but codes. "NY, TX" are states and "ON, QC" provinces. In "US, CA" and "UK, DE" each may be a
+ * country, so each counts as one, and as a state too when no other code is plainly a country.
+ */
+function bareCodes(codes: string[]): string[] {
+  const iso = (c: string) => (c === "US" ? "United States" : c === "UK" ? "United Kingdom" : Object.keys(COUNTRIES).find((n) => COUNTRIES[n]!.code === c));
+  const state = (c: string) => US_STATE_CODE.has(c);
+  const province = (c: string) => CA_PROVINCE_CODE.has(c);
+  // A state or a province whose code no country has.
+  if (codes.every((c) => state(c) || c === "US") && codes.some((c) => state(c) && !iso(c))) return ["United States"];
+  if (codes.every((c) => province(c) || c === "CA") && codes.some((c) => province(c) && !iso(c))) return ["Canada"];
+  const plainly = codes.some((c) => iso(c) && !state(c) && !province(c) && c !== "US");
+  return [...new Set(codes.flatMap((c) => [...(iso(c) ? [iso(c)!] : []), ...(state(c) && (!plainly || !iso(c)) ? ["United States"] : []), ...(province(c) && (!plainly || !iso(c)) ? ["Canada"] : [])]))];
+}
+
+/**
  * Every country one location string may mean. Its pieces are read from the last to the first, since the wider place
  * is written after the narrower one: "Chennai, TN, India" is India, "Vienna, VA" the United States, "London, ON"
  * Canada, "Perth, WA" Australia. What can be read two ways ("Remote, CA", "Savannah, Georgia") gives both.
@@ -265,12 +282,18 @@ export function countriesIn(location: string): string[] {
     .replace(/\bD\.\s?C\.?/g, "DC")
     .replace(/\bU\.\s?S\.\s?A\.?/g, "USA").replace(/\bU\.\s?S\.?(?=\W|$)/g, "US").replace(/\bU\.\s?K\.?(?=\W|$)/g, "UK").replace(/\bU\.\s?A\.\s?E\.?/g, "UAE")
     .replace(/\b(bosnia|trinidad) (?:and|&) \w+/gi, "$1")
+    .replace(/\bUS-([A-Z]{2})\b(?!-)/g, (all: string, code: string) => (US_STATE_CODE.has(code) ? "USA" : all))
     // Workday writes the country first: "US-CA-San Francisco", "IND-Bangalore".
     .replace(/(^|[\s(])([A-Z]{2,3})-(?=[A-Z])((?:[A-Z]{2}-)?)([\p{L} ]+)/gu, (_, lead: string, country: string, region: string, city: string) => `${lead}${city}, ${region.replace("-", ", ")}${country}`);
   const found = new Set<string>();
   // Places set apart by anything but a comma are apart; inside one, a comma leads from the narrower to the wider.
   for (const place of tidy.split(/[;|·•\n/&()]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i)) {
     const pieces = place.split(",").map((x) => x.trim()).filter(Boolean).map(pieceOf);
+    const codes = pieces.map((x) => x.text.toUpperCase() === x.text ? x.text.replace(/^USA$/, "US").replace(/^(?:remote|hybrid)\W+/i, "") : x.text);
+    if (codes.length > 1 && codes.every((c) => /^[A-Z]{2}$/.test(c))) {
+      bareCodes(codes).forEach((c) => found.add(c));
+      continue;
+    }
     for (let i = pieces.length - 1; i >= 0; i--) {
       const p = pieces[i]!;
       const next = pieces[i + 1];
@@ -312,7 +335,7 @@ export function countriesIn(location: string): string[] {
           const twin = NAMESAKES.has(lead?.city ?? "") || TWO_PLACES.has(lead?.city ?? "");
           if (!twin && partOf(priorCountry, p.code)) { add([priorCountry]); continue; }
           if (COUNTRIES[priorCountry]?.code !== p.code && partOf(priorCountry, p.code) && priorCountry !== "Australia") { add([priorCountry, ...p.countries]); continue; }
-          if (!partOf(priorCountry, p.code)) { add(p.countries); continue; }
+          if (!partOf(priorCountry, p.code)) { add(p.code === "CA" && !CALIFORNIA.test(lead?.text ?? "") ? ["United States", "Canada"] : p.countries); continue; }
         }
         // No town of that spelling: "Florianópolis, SC".
         if (p.countries[0] === "United States" && lead?.kind === "other" && /[^\x00-\x7f]/.test(lead.text.replace(/[ñé\u2018\u2019]/gi, ""))) continue;
@@ -331,6 +354,9 @@ export function countriesIn(location: string): string[] {
           const nowhere = !where || /^(?:remote|hybrid|on-?site|office|hq)\b/i.test(where);
           if (p.code === "CA" && (/^london$/i.test(where) || priorCountry === "Canada")) add(["Canada"]);
           else if (nowhere || (p.code === "DE" && !DELAWARE.test(where)) || (p.code === "IN" && !INDIANA.test(where))) add(["United States", other]);
+          // After the code of a province or a state, it is the country or another state.
+          else if (p.code === "CA" && lead?.kind === "region") add(lead.countries);
+          else if (p.code === "CA" && !CALIFORNIA.test(where.trim())) add(["United States", "Canada"]);
           else add(["United States"]);
           continue;
         }
@@ -370,6 +396,36 @@ export function postingCountries(locations: string[]): { countries: string[]; re
     else if (/\bremote\b/i.test(loc)) bareRemote = true;
   }
   return { countries: [...countries], remoteAnywhere: everywhere || (bareRemote && !countries.size) };
+}
+
+/** The country a posting's words give a city its location names alone: "London", and further down "based in London, Ontario". */
+export function countriesOfCity(locations: string[], description: string | undefined): string[] {
+  const found = new Set<string>();
+  if (!description) return [];
+  const text = description.replace(/\s+/g, " ");
+  for (const part of locations.flatMap((l) => l.split(/[;|\u00b7\u2022\n/()]|\s[-\u2013\u2014]\s|\s+or\s+|\s+and\s+/i))) {
+    const pieces = part.split(",").map((x) => x.trim()).filter(Boolean);
+    const city = pieces[0]?.replace(/^(?:remote|hybrid|on-?site|greater|central|downtown)\s+|\s+(?:remote|hybrid|office|hq|area|metro)$/gi, "") ?? "";
+    if (!/^\p{Lu}\p{Ll}/u.test(city) || pieceOf(city).kind === "country" || pieceOf(city).kind === "region" || pieces.slice(1).some((x) => ["country", "region"].includes(pieceOf(x).kind))) continue;
+    // "Vancouver, WA", "Paris, Texas", "Durham (UK)", "Dublin Ohio".
+    for (const m of text.matchAll(new RegExp(`(?<!\\p{L})${escapeRe(city)}(,? \\(?|,|\\()((?:\\p{Lu}[\\p{L}.]*)(?: \\p{Lu}[\\p{L}.]*){0,2})`, "gu"))) {
+      const words = m[2]!.split(" ");
+      for (let n = words.length; n > 0; n--) {
+        const wider = words.slice(0, n).join(" ").replace(/\./g, "");
+        // Offices in a row: "London, New York", "Berlin, Singapore".
+        if (/^(?:new york|ny|singapore|hong kong|luxembourg)$/i.test(wider) || (!/[,(]/.test(m[1]!) && /^[A-Z.]{2,4}$/.test(wider))) break;
+        if (wider === "Washington") {
+          found.add("United States");
+          break;
+        }
+        const p = pieceOf(wider);
+        if (p.kind !== "region" && p.kind !== "country") continue;
+        countriesIn(`${city}, ${wider}`).forEach((c) => found.add(c));
+        break;
+      }
+    }
+  }
+  return [...found];
 }
 
 /** True for a location that names a place this cannot put in a country ("Groningen Zuid"), as opposed to "HQ" or "Remote". */
@@ -416,6 +472,9 @@ const ADJECTIVE_LIST = Object.entries(ADJECTIVES).map(([a, name]) => ({ name, re
 
 const NOT_THE_COUNTRY = /(?<=\b(?:need|require|want|ask|expect|allow|NEED|REQUIRE|WANT|ASK|EXPECT|ALLOW) )US(?= (?:to|TO)\b)/g;
 
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}]+/gu, " ").trim();
+const PLAIN_NAMES = Object.entries(COUNTRIES).flatMap(([name, c]) => c.names.map((n) => ({ name, n: plain(n) }))).filter(({ n }) => n.length > 3 && n !== "georgia" && n !== "indian").sort((a, b) => b.n.length - a.n.length);
+
 /** The countries a sentence names outright: "the right to work in the UK" is the United Kingdom. "Will you need us to sponsor you?" names none. */
 export function countriesNamed(input: string): string[] {
   // "Will you need US to sponsor you" is the word; New South Wales is not Wales.
@@ -425,10 +484,8 @@ export function countriesNamed(input: string): string[] {
   const t = (shouted ? text.replace(/(?<!\b(?:THE|IN|A|AN|VALID|WITHIN)\s)\bUS\b(?!\s(?:CITIZEN|WORK|VISA|PERSON|EMPLOYMENT))/g, " ") : text).replace(/\bbank of america\b|\b(?:latin|south|central|north) america\b|\bnew mexico\b|\bnew england\b/gi, " ");
   const found = new Set(ABBREVIATED.filter(([re]) => re.test(t)).map(([, name]) => name));
   for (const { name, re } of ADJECTIVE_LIST) if (re.test(t)) found.add(name);
-  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}]+/gu, " ").trim();
   let words = ` ${plain(t)} `;
-  const names = Object.entries(COUNTRIES).flatMap(([name, c]) => c.names.map((n) => ({ name, n: plain(n) }))).filter(({ n }) => n.length > 3 && n !== "georgia" && n !== "indian").sort((a, b) => b.n.length - a.n.length);
-  for (const { name, n } of names) {
+  for (const { name, n } of PLAIN_NAMES) {
     if (!words.includes(` ${n} `)) continue;
     found.add(name);
     words = words.replaceAll(` ${n} `, "  ");
@@ -481,11 +538,16 @@ const US_ONLY = /\b401\s?\(?k\)?|\bH-?1B\b|\bE-Verify\b|\bW-?2 (?:employee|posit
 /** Where a posting says the person has to be or be allowed to work, as opposed to a country it only mentions. */
 const PLACED = /\b(?:authori[sz]ed to work|(?:right|eligible|eligibility|authori[sz]ation) to work|must (?:be )?(?:live|reside|located|based|living|residing)|(?:be|are|is) (?:based|located)|remote(?:ly)?(?: \w+)?|open (?:only )?to candidates)\b[^.;\n]{0,25}?\b(?:in|within|from|across)\b([^.;\n]{0,60})/gi;
 
+const WORLDWIDE = /\bworld-?\s?wide\b|\b(?:across|around|all over|anywhere in|throughout) the (?:globe|world)\b|\bglobal(?:ly)?(?:[- ]\w+)? (?:remote|distributed|team|workforce|hiring)\b|\b(?:remote|distributed|hire|hiring|work) (?:\w+ )?globally\b|\b(?:from|work) anywhere\b|\bany (?:country|time ?zone|location)\b|\b\d+\+? countries\b/i;
+
+/** The countries a posting says the job is done in or from: "remote within Canada", "must be based in Germany". */
+export const countriesPlaced = (description: string | undefined): string[] => [...new Set([...(description ?? "").matchAll(PLACED)].flatMap((m) => countriesNamed(m[1]!)))];
+
 /** Every country a posting's own words place the job in. A country it merely mentions is not where the job is. */
 export function countriesOfPosting(description: string | undefined): string[] {
-  const found = new Set<string>();
-  for (const m of (description ?? "").matchAll(PLACED)) countriesNamed(m[1]!).forEach((name) => found.add(name));
-  if (US_ONLY.test(description ?? "")) found.add("United States");
+  const found = new Set(countriesPlaced(description));
+  // A 401(k) for the staff in America says nothing of where the job is when the posting hires around the world.
+  if (US_ONLY.test(description ?? "") && !WORLDWIDE.test(description ?? "")) found.add("United States");
   return [...found];
 }
 

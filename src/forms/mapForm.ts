@@ -21,7 +21,7 @@ import { BANK_INTENTS } from "../answers/bank.js";
 import type { Job } from "../jobs/normalize.js";
 import { withDistinctLabels, type DumpedField, type FieldsDump, type FillPlan, type PlannedField } from "./fields.js";
 import { regionPlan } from "./region.js";
-import { claimOf, placesOf, polarity, questionOf, refuseRights, residenceOf, standingIn, trueOption, truthOf, type FormFields, type Question, type Truth, type YesNo } from "./workRights.js";
+import { LEFTOVER, claimOf, placesOf, polarity, questionOf, refuseRights, residenceOf, standingIn, trueOption, truthOf, type FormFields, type Question, type Truth, type YesNo } from "./workRights.js";
 import { documentPolicy, documentsFor, tailorJob, type DocumentPolicy } from "../documents/tailor.js";
 import { loadQueue } from "../jobs/queue.js";
 
@@ -96,7 +96,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 16;
+const PLAN_VERSION = 17;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
@@ -169,7 +169,9 @@ function boxClaim(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, p
   }
   if (f.label.length > 260) return undefined;
   const own = truthOf({ label: f.label, section: "", hint: "", kind: "radio" }, profile, job, form);
-  if (!own || own.question.kind !== "yesno") return undefined;
+  if (!own) return undefined;
+  // "Sponsorship not required", a few words beside a box: a tick says it is so, and this cannot tell.
+  if (own.question.kind !== "yesno") return f.label.trim().split(/\s+/).length <= 8 ? null : undefined;
   // Ticking a statement or a question says yes to it.
   return own.answer === null ? null : own.answer === "Yes";
 }
@@ -288,6 +290,8 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
     const own = truthOf({ label: value, section: "", hint: "", kind: "radio" }, profile, job, form);
     if (own && own.answer !== "Yes") return own.answer === "No" ? `the answer "${value.slice(0, 30)}" does not match the profile` : `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
   }
+  // "Neither", under statements about the right to work: true only when none of them is.
+  if (LEFTOVER.test(value) && value !== mine && ((f as Partial<DumpedField>).options ?? []).some((o) => o.label !== value && /^\W*(?:i|i'm|i\u2019m)\b/i.test(o.label) && truthOf({ label: o.label, section: "", hint: "", kind: "radio" }, profile, job, form)?.answer !== "No")) return `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
   return null;
 }
 

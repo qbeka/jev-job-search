@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ProfileSchema, type Profile } from "../src/profile/schema.js";
 import { gateAnswer, planField, settledRights } from "../src/forms/mapForm.js";
 import { claimOf, truthOf } from "../src/forms/workRights.js";
-import { countriesIn, countriesNamed } from "../src/jobs/countries.js";
+import { countriesIn, countriesNamed, postingCountries } from "../src/jobs/countries.js";
 import type { DumpedField } from "../src/forms/fields.js";
 import type { Job } from "../src/jobs/normalize.js";
 
@@ -311,6 +311,109 @@ describe("wordings meant to mislead", () => {
         if (got) expect(t.allowed.split("|")[i], `${t.ask}: ${got}`).toContain(String(t.options.indexOf(got)));
       });
     }
+  });
+});
+
+/** What a second reviewer got past the first version, case by case. Held means neither a yes nor a no goes in, from the profile or from anyone else. */
+describe("what a review found", () => {
+  const NY = "New York, NY";
+  const read = (label: string, at: string, p: Profile, description = "", over: Partial<DumpedField> = {}) => {
+    const f = field(label, ["Yes", "No"], over);
+    const j = job(at, description);
+    return { settled: settledRights(f, p, j)?.label ?? null, passes: ["Yes", "No"].filter((v) => gateAnswer(f, v, p, j) === null) };
+  };
+  const held = { settled: null, passes: [] };
+  const noCitizenship = person("", "United States", ["United States"], [], { citizenships: [""], statement: "I can work in the United States without sponsorship." });
+  const graduate = person("India", "Canada", ["Canada", "India"], [], { statement: "I hold a post-graduation work permit in Canada until 2028." });
+
+  it.each([
+    "Sponsorship not required", "Sponsorship not needed", "Visa not required", "No work authorization", "Not eligible to work", "Unable to work in US", "Ineligible to work in US", "Unauthorized to work in US", "Never authorized to work",
+    "Temporary work authorization", "Permanent work authorization", "Limited work authorization", "Sponsor name", "Sponsorship type", "Sponsorship history", "Sponsorship available", "Visa sponsorship offered", "Sponsoring employer",
+    "Work Authorization Number", "Work authorization expired", "Work authorization pending", "Work authorization document", "Work authorization other country", "Proof of work authorization", "Prior sponsorship", "Current sponsorship",
+  ])("holds the heading %s, over a choice and over a box to write in", (heading) => {
+    for (const p of SEVEN) {
+      expect(read(heading, NY, p)).toEqual(held);
+      for (const kind of ["text", "textarea"] as const) {
+        const f = field(heading, [], { kind });
+        expect(settledRights(f, p, job(NY))).toBeNull();
+        expect(planField(f, undefined, p, job(NY)).action).not.toBe("fill");
+      }
+      expect(gateAnswer(field(heading, [], { kind: "checkbox" }), "true", p, job(NY)), heading).not.toBeNull();
+    }
+  });
+  it.each([
+    ["Sponsorship", "YYYNN"], ["Visa sponsorship", "YYYNN"], ["Visa sponsorship required", "YYYNN"], ["Work authorization", "NNYYY"], ["Work authorization (US)", "NNYYY"], ["US work authorization", "NNYYY"], ["Right to work in the US", "NNYYY"],
+  ])("still answers the plain heading %s", (heading, truth) => {
+    expect(PEOPLE.map(([, p]) => read(heading, NY, p).settled?.[0]).join("")).toBe(truth);
+    for (const p of SEVEN) expect(settledRights(field(heading, [], { kind: "text" }), p, job(NY))).toBeNull();
+  });
+
+  it.each([
+    ["Kelowna, CA", ["Canada", "United States"]], ["Vaughan, CA", ["Canada", "United States"]], ["Hamilton, CA", ["Canada", "United States"]], ["Red Deer, CA", ["Canada", "United States"]], ["Remote (US, CA)", ["Canada", "United States"]],
+    ["CA, US", ["Canada", "United States"]], ["USA, CA", ["Canada", "United States"]], ["US, CA, UK", ["Canada", "United Kingdom", "United States"]], ["UK, DE", ["Germany", "United Kingdom"]], ["UK, IN", ["India", "United Kingdom"]], ["Remote (UK, DE, FR)", ["France", "Germany", "United Kingdom"]],
+    ["Kelowna, BC, CA", ["Canada"]], ["Vaughan, ON, CA", ["Canada"]], ["San Francisco, CA", ["United States"]], ["Irvine, CA", ["United States"]], ["NY, TX", ["United States"]], ["ON, QC", ["Canada"]],
+  ])("reads %s as %j", (where, countries) => expect(postingCountries([where]).countries.sort()).toEqual(countries));
+  it("holds a yes and a no that hang on which CA is meant", () => {
+    for (const at of ["Kelowna, CA", "Remote (US, CA)"]) for (const p of [canada, american]) expect(read("Are you legally authorized to work in the country where this job is located?", at, p).settled).toBeNull();
+  });
+
+  it.each([
+    ["London", "The role is based in London, Ontario.", canada], ["Paris", "Our office is in Paris, Texas.", american], ["Vancouver", "Office located in Vancouver, WA.", american], ["Vancouver", "Office located in Vancouver, WA.", canada],
+    ["Durham", "You will work from Durham, UK.", american], ["Dublin", "Our Dublin, Ohio headquarters.", american],
+  ])("holds %s when the posting says: %s", (at, description, p) => expect(read("Are you legally authorized to work in the country where this job is located?", at, p, description).settled).toBeNull());
+
+  it("claims nothing about a citizenship the profile leaves empty", () => {
+    for (const q of ["Are you a US citizen?", "Are you an EU citizen?", "Are you a citizen of Canada?", "Are you a US citizen or permanent resident?"]) expect(read(q, NY, noCitizenship), q).toEqual(held);
+    expect(read("Are you legally authorized to work in the United States?", NY, noCitizenship).settled).toBe("Yes");
+  });
+  it.each(["Are you authorized to work in more than one country?", "Are you authorized to work in multiple countries?", "Will you ever not require sponsorship?"])("holds %s", (q) => {
+    for (const p of [...SEVEN, graduate]) expect(read(q, NY, p).settled).toBeNull();
+  });
+  it("holds the future for a permit that runs out, in any country", () => {
+    const at = "Toronto, ON";
+    expect(read("Will you now or in the future require sponsorship?", at, graduate).settled).toBeNull();
+    expect(read("Are you authorized to work in Canada without sponsorship now or in the future?", at, graduate).settled).toBeNull();
+    expect(read("Are you legally authorized to work in Canada?", at, graduate).settled).toBe("Yes");
+    expect(read("Will you now or in the future require sponsorship?", at, canada).settled).toBe("No");
+  });
+  it("takes their statement whole, never a piece of it", () => {
+    const p = person("India", "India", ["India"], [], { statement: "I am not a United States citizen or permanent resident." });
+    const f = field("What is your work authorization status in the US?", ["United States citizen", "permanent resident", "None of these"]);
+    expect(gateAnswer(f, "United States citizen", p, job(NY))).not.toBeNull();
+    expect(gateAnswer(f, "permanent resident", p, job(NY))).not.toBeNull();
+    expect(gateAnswer(field(f.label, [], { kind: "text" }), p.workAuthorization.statement, p, job(NY))).toBeNull();
+  });
+  it("does not take a 401(k) for the country of a job done from anywhere", () => {
+    const q = "Are you legally authorized to work in the country where this job is located?";
+    expect(read(q, "Remote", american, "We hire worldwide. Staff in the US get a 401(k).").settled).toBeNull();
+    expect(read(q, "Remote", american, "Benefits include a 401(k).").settled).toBe("Yes");
+  });
+  it.each([
+    ["\u00cates-vous autoris\u00e9 \u00e0 travailler au Canada ?", "Toronto, ON"], ["\u00cates-vous l\u00e9galement autoris\u00e9(e) \u00e0 travailler au Canada ?", "Toronto, ON"], ["Avez-vous besoin d'un permis de travail ?", "Toronto, ON"],
+    ["Haben Sie eine Arbeitserlaubnis f\u00fcr Deutschland?", "Berlin, Germany"], ["\u00bfEst\u00e1 autorizado para trabajar en M\u00e9xico?", "Mexico City, Mexico"], ["Heeft u een werkvergunning?", "Amsterdam, Netherlands"],
+  ])("holds %s, which it cannot read", (q, at) => {
+    for (const p of SEVEN) expect(read(q, at, p)).toEqual(held);
+  });
+
+  it.each([
+    ["Are you a US citizen or otherwise authorized to work in the US?", "NNYYY"], ["Would we need to sponsor you now or in the future?", "YYYNN"], ["When hired, will you require sponsorship?", "YY-NN"], ["Would we need to sponsor you?", "YY-NN"],
+  ])("answers %s", (q, truth) => expect(PEOPLE.map(([, p]) => read(q, NY, p).settled?.[0] ?? "-").join("")).toBe(truth));
+  it("keeps to the question when the look-alike asks something else", () => {
+    for (const q of ["Would we need to sponsor your spouse?", "Would we not need to sponsor you?", "Are you not a US citizen or otherwise authorized to work in the US?", "When hired by your last employer, did you require sponsorship?"])
+      for (const p of SEVEN) expect(read(q, NY, p).settled, q).toBeNull();
+  });
+  it.each([
+    [["1 - Yes", "2 - No"], ["1 - Yes", "1 - Yes", "1 - Yes", "2 - No", "2 - No"]],
+    [["No, not now or in the future", "Yes, now or in the future"], ["Yes, now or in the future", "Yes, now or in the future", "Yes, now or in the future", "No, not now or in the future", "No, not now or in the future"]],
+  ])("picks from %j", (options, want) => expect(PEOPLE.map(([, p]) => settledRights(field("Will you now or in the future require sponsorship?", options), p, job(NY))?.label)).toEqual(want));
+  it("picks beside Other, and Neither only when nothing else is true", () => {
+    const pick = (q: string, options: string[], p: Profile) => settledRights(field(q, options), p, job(NY))?.label ?? null;
+    expect(pick("What is your work authorization status in the US?", ["US Citizen", "Permanent resident", "Other"], american)).toBe("US Citizen");
+    expect(pick("What is your work authorization status in the US?", ["US Citizen", "Permanent resident", "Other"], india)).toBeNull();
+    const both = ["Citizen", "Permanent resident", "Neither"];
+    expect([india, american, settled].map((p) => pick("Are you a US citizen or permanent resident?", both, p))).toEqual(["Neither", "Citizen", null]);
+    const says = field("Which statement applies to you?", ["I am a US citizen", "I am a permanent resident of the US", "Neither"]);
+    expect(gateAnswer(says, "Neither", american, job(NY))).not.toBeNull();
   });
 });
 
