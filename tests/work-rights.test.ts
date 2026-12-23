@@ -99,7 +99,7 @@ const TABLE: [string, string, string][] = [
   ["Will you now or in the future require sponsorship for employment visa status?", "Berlin | Singapore", "YYYYY"],
   ["Will you now or in the future require sponsorship for employment visa status?", "Toronto, ON | New York, NY", "Y?Y??"],
   ["Are you authorized to work here?", "Toronto, ON | New York, NY", "N????"],
-  ["Are you authorized to work in both the United States and Canada?", "NYC", "N????"],
+  ["Are you authorized to work in both the United States and Canada?", "NYC", "NNNNN"],
   ["Are you legally authorized to work in that country?", "Remote - Multiple Locations | United States | Canada", "?????"],
   ["Will you require sponsorship?", "Remote, CA", "Y?Y??"],
   // Tempting, and not for the profile to answer
@@ -269,6 +269,48 @@ describe("options that are sentences", () => {
     expect(planField(box("No", "Will you now or in the future require sponsorship?"), { type: "noul", noul: 0.95 } as never, india, job("NYC"))).toMatchObject({ action: "skip" });
     expect(planField(box("Yes", "Will you now or in the future require sponsorship?"), { type: "noul", noul: 0.05 } as never, india, job("NYC"))).toMatchObject({ action: "fill", value: "true" });
     expect(tick("I agree to the privacy policy", india)).toBeNull();
+  });
+});
+
+/**
+ * Wordings written to draw a false answer, from two rounds of trying to. For each the true answer of seven people is
+ * given, "?" where the profile cannot know it and none may be given, "." where either would do. An answer may be held.
+ */
+type With = { company?: string; hint?: string; section?: string; description?: string; form?: { label: string; section: string }[] };
+const traps = JSON.parse(readFileSync(new URL("./fixtures/work-rights-traps.json", import.meta.url), "utf8")) as { questions: { ask: string; at: string[]; true: string; with?: With }[]; options: { ask: string; at: string[]; options: string[]; allowed: string; with?: With }[] };
+const SEVEN = [...PEOPLE.map(([, p]) => p), german, person("United Kingdom", "United Kingdom", ["UK"])];
+const placed = (at: string[], w: With = {}) => job(at.join(" | "), w.description ?? "", w.company ?? "Acme");
+
+describe("wordings meant to mislead", () => {
+  it("never get an answer that is not true, from the profile or past the gate", () => {
+    const wrong: string[] = [];
+    let settledCount = 0;
+    for (const t of traps.questions) {
+      const f = field(t.ask, ["Yes", "No"], { hint: t.with?.hint ?? "", section: t.with?.section ?? "" });
+      const j = placed(t.at, t.with);
+      SEVEN.forEach((p, i) => {
+        const truth = { Y: "Yes", N: "No" }[t.true[i]!];
+        const got = settledRights(f, p, j, t.with?.form)?.label;
+        if (got && truth) settledCount++;
+        if (got && t.true[i] !== "." && got !== truth) wrong.push(`${t.ask} @ ${t.at.join(" | ")} #${i}: ${got}`);
+        if (truth && truthOf(f, p, j, t.with?.form) && gateAnswer(f, truth === "Yes" ? "No" : "Yes", p, j, t.with?.form) === null) wrong.push(`gate: ${t.ask} @ ${t.at.join(" | ")} #${i}`);
+      });
+    }
+    expect(wrong).toEqual([]);
+    expect(traps.questions.length).toBeGreaterThan(500);
+    // Holding everything would pass too: this many are answered.
+    expect(settledCount).toBeGreaterThan(1900);
+  });
+  it("never let an option in that says more than the profile", () => {
+    for (const t of traps.options) {
+      const f = field(t.ask, t.options);
+      const allowed = SEVEN.map((p) => t.options.map((o, i) => (gateAnswer(f, o, p, placed(t.at, t.with), t.with?.form) === null ? i : "")).join("")).join("|");
+      expect(allowed, `${t.ask} ${JSON.stringify(t.options)}`).toBe(t.allowed);
+      SEVEN.forEach((p, i) => {
+        const got = settledRights(f, p, placed(t.at, t.with), t.with?.form)?.label;
+        if (got) expect(t.allowed.split("|")[i], `${t.ask}: ${got}`).toContain(String(t.options.indexOf(got)));
+      });
+    }
   });
 });
 

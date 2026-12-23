@@ -96,7 +96,7 @@ export function buildFormState(profile: Profile, job: Job, dump: FieldsDump, fie
 }
 
 /** Raised whenever the gates below change, so a plan cached under the old rules is not reused. */
-const PLAN_VERSION = 15;
+const PLAN_VERSION = 16;
 
 /** A box that asks for somebody else's contact details: a reference, a supervisor, an emergency contact. Never the applicant's. */
 const OTHER_PERSON = /\b(reference|referee|referr(?:al|er)|referred by|supervisor|manager|emergency|next of kin|recruiter|contact person|guardian|parent|spouse|alternate|secondary)\b/i;
@@ -165,11 +165,11 @@ function boxClaim(f: Pick<DumpedField, "label" | "section" | "hint" | "kind">, p
     if (side && above.answer) return side === above.answer && claim !== false;
     if (side) return null;
     if (claim !== null) return claim;
-    return questionOf({ label: f.label, section: "", hint: "", kind: "radio" }, job) ? null : undefined;
+    return AGREEMENT_Q.test(f.label) && !questionOf({ label: f.label, section: "", hint: "", kind: "radio" }, job) ? undefined : null;
   }
   if (f.label.length > 260) return undefined;
   const own = truthOf({ label: f.label, section: "", hint: "", kind: "radio" }, profile, job, form);
-  if (!own || own.question.kind !== "yesno" || own.question.about === "citizenship") return undefined;
+  if (!own || own.question.kind !== "yesno") return undefined;
   // Ticking a statement or a question says yes to it.
   return own.answer === null ? null : own.answer === "Yes";
 }
@@ -282,7 +282,13 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
     return claim === null && !/^(yes|true|i agree)/i.test(mine?.trim() ?? "") ? `your profile does not say whether "${f.label.slice(0, 60)}" is true, so the answer is yours` : null;
   }
   const t = rightsIn(f, profile, job, form);
-  return t ? refuseRights(t, value, profile, mine) : null;
+  if (t) return refuseRights(t, value, profile, mine);
+  // "Which statement applies to you?" The option, not the question, says it is about the right to work.
+  if (["select", "radio", "combobox"].includes(f.kind) && /^\W*(?:(?:yes|no)\W+)?(?:i|i'm|i\u2019m)\b/i.test(value) && value !== mine) {
+    const own = truthOf({ label: value, section: "", hint: "", kind: "radio" }, profile, job, form);
+    if (own && own.answer !== "Yes") return own.answer === "No" ? `the answer "${value.slice(0, 30)}" does not match the profile` : `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
+  }
+  return null;
 }
 
 /**

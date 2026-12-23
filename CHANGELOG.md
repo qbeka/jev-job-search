@@ -52,6 +52,10 @@ changed for a person using the tool and what changed for a contributor.
   current or future sponsorship" for someone who needs it later, "can you work
   without sponsorship", a posting in both Canada and the United States read as
   Canadian, and a profile listing "US" counted as allowed in Australia.
+- A question or an option with a word in it that the reader does not know
+  ("beyond 2028", "work authorization issues", "until 2027") waits for the
+  person: no part of a sentence is passed over. What stands in brackets or in
+  the hint counts too.
 - An optional question the profile does not settle is left blank and no longer
   holds the form. So is an optional month when only the year is known.
 - `add` reads more kinds of links. A short link (`grnh.se` and others) is
