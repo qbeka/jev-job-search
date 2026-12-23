@@ -354,6 +354,12 @@ const SALARY_LABEL = /salary|compensation|desired pay|expected pay|pay (rate|ran
 const EDUCATION_NEIGHBOUR = /school|university|college|degree|field of study|major|education|graduat|start date|end date/i;
 const DATE_LABEL = /^(start|end)\s*(?:date)?\s*(month|year)?$/i;
 
+/** "September", "Sep" or "9" as a month number. */
+const monthSaid = (s: string): number | undefined => {
+  const n = /^\d{1,2}$/.test(s) ? Number(s) : ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(s.slice(0, 3).toLowerCase()) + 1;
+  return n >= 1 && n <= 12 ? n : undefined;
+};
+
 /** A degree date as the writer sees it: "May 2027 (month 5)", or "2027 (month not given)" when the profile has only the year. */
 const degreeDate = (m: number | undefined, y: number | undefined) => (y === undefined ? "not given" : m ? `${monthName(m)} ${y} (month ${m})` : `${y} (month not given)`);
 
@@ -371,26 +377,32 @@ export function educationDatePlan(f: DumpedField, previous: DumpedField[], profi
   const edu = profile.education[0];
   if (!edu) return null;
   const isStart = /^start/i.test(f.label.trim());
+  // A date the profile leaves out is asked for in plain words, once: the candidate's own answer is used from then on.
+  const asks = (part: "month" | "year") => `What ${part} ${isStart ? "did you start" : "do you finish"} at ${edu.school}?`;
+  const said = (part: "month" | "year") => profile.answers.find((a) => plain(a.question) === plain(asks(part)))?.answer.trim() ?? "";
+  const saidYear = Number(/\b(?:19|20)\d\d\b/.exec(said("year"))?.[0]) || undefined;
   if (typedYear) {
-    const typed = isStart ? edu.startYear : edu.gradYear;
-    return typed ? { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "fill", key: isStart ? "education_start_date" : "graduation_date", value: String(typed), optionLabel: null, confidence: 1, note: "degree date from the profile" } : null;
+    const typed = (isStart ? edu.startYear : edu.gradYear) ?? saidYear;
+    if (!typed) return { id: f.id, selector: f.selector, kind: f.kind, label: asks("year"), required: f.required, action: f.required ? "review" : "skip", key: f.required ? "education_start_date" : "leave_blank", value: null, optionLabel: null, confidence: 0.4, note: "education start year is not in the profile" };
+    return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "fill", key: isStart ? "education_start_date" : "graduation_date", value: String(typed), optionLabel: null, confidence: 1, note: "degree date from the profile" };
   }
-  const month = isStart ? edu.startMonth : edu.gradMonth;
-  const year = isStart ? edu.startYear : edu.gradYear;
+  const month = (isStart ? edu.startMonth : edu.gradMonth) ?? monthSaid(said("month"));
+  const year = (isStart ? edu.startYear : edu.gradYear) ?? saidYear;
   const labels = f.options.map((o) => o.label.trim());
   const looksLikeYears = labels.filter((l) => /^(19|20)\d\d$/.test(l)).length >= Math.max(2, labels.length / 2);
   const looksLikeMonths = labels.some((l) => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(l)) || labels.filter((l) => /^(0?[1-9]|1[0-2])$/.test(l)).length >= 12;
   let opt: { value: string; label: string } | undefined;
   // A month the profile does not have is the candidate's to give: never guessed.
   if (looksLikeMonths && !looksLikeYears && !month && !f.required) return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "skip", key: "leave_blank", value: null, optionLabel: null, confidence: 1, note: `optional, and the profile gives no ${isStart ? "start" : "end"} month` };
-  if (looksLikeMonths && !looksLikeYears && !month) return { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} month is not in the profile` };
+  if (looksLikeMonths && !looksLikeYears && !month) return { id: f.id, selector: f.selector, kind: f.kind, label: asks("month"), required: f.required, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} month is not in the profile` };
+  if (looksLikeYears && !year) return { id: f.id, selector: f.selector, kind: f.kind, label: asks("year"), required: f.required, action: f.required ? "review" : "skip", key: f.required ? "education_start_date" : "leave_blank", value: null, optionLabel: null, confidence: 0.4, note: "education start year is not in the profile" };
   if (looksLikeYears) opt = f.options.find((o) => o.label.trim() === String(year) || o.value === String(year));
   else if (looksLikeMonths && month) {
     const name = monthName(month).toLowerCase();
     opt = f.options.find((o) => o.label.trim().toLowerCase().startsWith(name.slice(0, 3)) || o.label.trim() === String(month) || o.label.trim() === String(month).padStart(2, "0") || o.value === String(month));
   }
   const base = { id: f.id, selector: f.selector, kind: f.kind, label: f.label, required: f.required };
-  if (!opt) return { ...base, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} date, no matching option for ${monthYearWords(month, year)}` };
+  if (!opt) return { ...base, action: "review", key: isStart ? "education_start_date" : "graduation_date", value: null, optionLabel: null, confidence: 0.4, note: `education ${isStart ? "start" : "end"} date, no matching option for ${year ? monthYearWords(month, year) : "a date the profile does not have"}` };
   return { ...base, action: "fill", key: isStart ? "education_start_date" : "graduation_date", value: f.kind === "select" ? opt.value : opt.label, optionLabel: opt.label, confidence: 1, note: "degree date from the profile" };
 }
 
@@ -456,7 +468,7 @@ export function isSlotChoice(f: DumpedField): boolean {
 }
 
 /** Typing a name to sign an agreement is the candidate's act, not the tool's. An NDA is theirs to read first, whatever the box looks like. */
-const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
+export const SIGNATURE_LABEL = /\bNDA\b|non-?disclosure|e-?signature|electronic signature|(typ(e|ing)|enter(ing)?) your (full |legal )*name/i;
 
 /** The two words lists use for one answer. */
 const SAME_GENDER: Record<string, string[]> = { man: ["Male"], male: ["Man"], woman: ["Female"], female: ["Woman"] };

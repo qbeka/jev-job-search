@@ -97,6 +97,8 @@ export const PlannedField = z.object({
   optionLabel: z.string().nullable(),
   confidence: z.number(),
   note: z.string().nullable(),
+  /** The question of the person's own answer for this posting that settled this control: placed (fill), or refused with the reason (review). */
+  own: z.string().optional(),
 });
 export type PlannedField = z.infer<typeof PlannedField>;
 
@@ -106,7 +108,7 @@ export const FillPlan = z.object({
   fields: z.array(PlannedField),
   /** Fields the browser script should apply, already filtered to action = fill. */
   /** alternates: other wordings of the same value, for a list that does not have the first. picked: the option a list took. */
-  fills: z.array(z.object({ selector: z.string(), kind: FieldKind, value: z.string(), alternates: z.array(z.string()).optional(), picked: z.string().optional() })),
+  fills: z.array(z.object({ selector: z.string(), kind: FieldKind, value: z.string(), alternates: z.array(z.string()).optional(), picked: z.string().optional(), own: z.boolean().optional() })),
   uploads: z.array(z.object({ selector: z.string(), path: z.string() })),
   drafts: z.array(z.object({ id: z.string(), selector: z.string(), label: z.string(), hint: z.string(), maxLength: z.number().nullable(), intent: z.string() })),
   reviews: z.array(z.object({ id: z.string(), selector: z.string(), kind: FieldKind, label: z.string(), options: z.array(z.string()), why: z.string() })),

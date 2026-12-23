@@ -4,6 +4,7 @@
  * a form that asks for a signature, and a question the profile cannot answer
  * are not worked around. The job is set aside for them with the reason.
  */
+import { OWN_REASON } from "../answers/own.js";
 import { SIGN_IN_REASON, type FillReport } from "../browser/report.js";
 import type { QueueEntry, WaitingFor } from "../jobs/queue.js";
 
@@ -19,6 +20,8 @@ export type Outcome = {
 
 /** One line that says why a filled form is not ready, for the record. */
 export function notReady(r: FillReport): string {
+  // An answer of the person's own that could not go in is said in full: it is what they have to change.
+  if (r.reason?.startsWith(OWN_REASON)) return r.reason;
   if (r.resolution && r.resolution.verdict !== "ready" && r.resolution.reason) return r.resolution.reason;
   const open = [
     ...r.missingRequired.map((l) => `empty: ${l.slice(0, 60)}`),

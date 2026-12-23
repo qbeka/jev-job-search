@@ -215,6 +215,21 @@ describe("educationDatePlan", () => {
     expect(valueFor(yearsOnly, "graduation_month")).toBeNull();
     expect(valueFor(yearsOnly, "graduation_year")).toBe("2027");
   });
+  it("with no start year in the profile, asks for it in plain words and then uses the answer", () => {
+    const noStart = { ...profile, education: [{ ...profile.education[0]!, startMonth: undefined, startYear: undefined }] } as typeof profile;
+    const q = `What year did you start at ${profile.education[0]!.school}?`;
+    const typed = field({ id: "gt", kind: "number", label: "Start date year", required: true }), list = field({ id: "y", kind: "select", label: "Start Date", options: years, required: true });
+    expect(educationDatePlan(typed, [school, degree], noStart)).toMatchObject({ action: "review", value: null, label: q });
+    expect(educationDatePlan(list, [school, degree], noStart)).toMatchObject({ action: "review", value: null, label: q });
+    expect(educationDatePlan({ ...typed, required: false }, [school, degree], noStart)).toMatchObject({ action: "skip", value: null });
+    const answered = { ...noStart, answers: [{ question: q, answer: "2024" }, { question: `What month did you start at ${profile.education[0]!.school}?`, answer: "September" }] };
+    expect(educationDatePlan(typed, [school, degree], answered)).toMatchObject({ action: "fill", value: "2024" });
+    expect(educationDatePlan(list, [school, degree], answered)).toMatchObject({ action: "fill", value: "2024" });
+    expect(educationDatePlan(field({ id: "m", kind: "select", label: "Start Date", options: months }), [school, degree], answered)).toMatchObject({ action: "fill", value: "9" });
+    expect(valueFor(noStart, "education_start_date")).toBeNull();
+    expect(valueFor(noStart, "education_start_year")).toBeNull();
+    expect(JSON.stringify(profileFacts(noStart))).not.toMatch(/undefined|null/);
+  });
   it("leaves job start dates and unrelated selects to JEV", () => {
     expect(educationDatePlan(field({ id: "j", kind: "select", label: "Start Date", options: months }), [field({ label: "Phone" })], profile)).toBeNull();
     expect(educationDatePlan(field({ id: "k", kind: "select", label: "Country", options: years }), [degree], profile)).toBeNull();

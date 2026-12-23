@@ -37,7 +37,7 @@ export function resumeView(profile: Profile, t: Tailored): View {
     const src = profile.projects.find((x) => x.name.toLowerCase().includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(x.name.toLowerCase()));
     return { name: p.name, role: src?.role ?? "", link: src?.link ? src.link.replace(/^https?:\/\/(www\.)?/, "") : "", when: src ? span(src.start, src.end, /present|current|now/i.test(src.end) || !src.end) : "", bullets: p.bullets };
   });
-  const education = profile.education.map((e) => ({ degree: e.degree, field: e.field, minor: e.minor ?? "", degreeLine: `${[e.degree, e.field].filter(Boolean).join(" in ")}${e.minor ? `, minor in ${e.minor}` : ""}`, school: e.school, when: `${e.startYear} to ${e.status === "in_progress" ? "expected " : ""}${monthYear(e.gradMonth, e.gradYear)}` }));
+  const education = profile.education.map((e) => ({ degree: e.degree, field: e.field, minor: e.minor ?? "", degreeLine: `${[e.degree, e.field].filter(Boolean).join(" in ")}${e.minor ? `, minor in ${e.minor}` : ""}`, school: e.school, when: `${e.startYear ? `${e.startYear} to ` : ""}${e.status === "in_progress" ? "expected " : ""}${monthYear(e.gradMonth, e.gradYear)}` }));
   return {
     name: `${profile.name.first} ${profile.name.last}`,
     headline: t.headline,

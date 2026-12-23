@@ -82,8 +82,8 @@ export const QueueEntry = z.object({
   notes: z.string().nullable(),
   /** Set with awaiting_user_action: what the person has to do. */
   waitingFor: WaitingFor.nullable().default(null),
-  /** Answers the person gave for this one job, to questions its form asked and the profile could not answer. */
-  answers: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
+  /** Answers the person gave for this one job, to questions on its form. They stand above the memory, the mapper and the writer there (`src/answers/own.ts`), and are used for no other job. */
+  answers: z.array(z.object({ question: z.string(), answer: z.string(), at: z.number().optional() })).default([]),
   /** Every reply that came back by email, as it was read: the kind, when the mailbox received it, and which email it was. Nothing is ever taken out. */
   replies: z.array(z.object({ id: z.string(), kind: Response, at: z.number(), subject: z.string() })).default([]),
   /** Where the application stands, worked out from `replies` by `outcomeOf`: the kind of the reply that counts now, and its day. */

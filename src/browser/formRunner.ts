@@ -16,6 +16,7 @@ import { applyUrlFor, greenhouseFallbackUrl, leftPosting, type Job } from "../jo
 import type { Profile } from "../profile/schema.js";
 import { loadMemory, recallExact, recallForm, recallSameFields, recallSimilar, remember, saveMemory, type Recalled } from "../answers/memory.js";
 import { contextFingerprint, resolveOpenFields, type OpenField, type Resolution } from "../answers/resolve.js";
+import { answeredByHand, answeredOn, neverAsked, OWN_REASON, ownReason, placeOwn, type OwnAnswer } from "../answers/own.js";
 import type { QueueEntry } from "../jobs/queue.js";
 import { clearBanner } from "./banner.js";
 import { closeTab, ensureBrowser, newTab, Page, sleep } from "./cdp.js";
@@ -23,7 +24,7 @@ import { candidateOptions, closestOptions, readDropdownOptions } from "./dropdow
 import { applyFills, clearBox, TYPED_KINDS, uploadFile, type FillGuide } from "./fill.js";
 import { isProfileKey } from "../profile/fieldKeys.js";
 import { learn, notesFor, signatureOf, type Method } from "../knowledge/sites.js";
-import { asksFor, blockedReport, comparePages, fieldsBlamed, notOnScreen, showsAnother, showsPlanned, emptyRequired, emptyRequiredFields, isClean, isReady, loadPlan, loadReport, pickNext, savePlan, saveReport, SIGN_IN_REASON, splitFailures, type Failure, type FieldReport, type Fill, type FillReport } from "./report.js";
+import { asksFor, blockedReport, comparePages, fieldsBlamed, meantEmpty, notOnScreen, showsAnother, showsPlanned, emptyRequired, emptyRequiredFields, isClean, isReady, loadPlan, loadReport, pickNext, savePlan, saveReport, SIGN_IN_REASON, splitFailures, type Failure, type FieldReport, type Fill, type FillReport } from "./report.js";
 import { signedInNow, signInFor, toFirstPage } from "../accounts/gate.js";
 import { controlStates, dump, goto, inFront, inTurn, install, loadSession, mutateSession, pageFor, settle, shownValues, trace, type Point } from "./session.js";
 
@@ -72,7 +73,7 @@ async function openForm(page: Page, job: Job): Promise<FieldsDump> {
  * Opens a job's form in a tab of its own and fills its first page. A sign-in page, a page with no
  * form, or a posting that has closed comes back as blocked with the reason.
  */
-export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: { signal?: AbortSignal; dry?: boolean } = {}): Promise<FillReport> {
+export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: { signal?: AbortSignal; dry?: boolean; own?: OwnAnswer[] } = {}): Promise<FillReport> {
   const started = Date.now();
   const signal = opts.signal;
   await ensureBrowser();
@@ -134,7 +135,7 @@ export async function fillJob(jev: JevClient, profile: Profile, job: Job, opts: 
       const state = await decidePageState(jev, words, d.url, job.id);
       return saveReport(blockedReport(job, gateBefore(state.state, words) ?? `no form found, page looks like: ${state.state}`, d.url, seconds()));
     }
-    return await fillPage(page, jev, profile, job, d, { page: 1, earlier: [], started, ...(signal ? { signal } : {}) });
+    return await fillPage(page, jev, profile, job, d, { page: 1, earlier: [], started, own: opts.own ?? [], ...(signal ? { signal } : {}) });
   } finally {
     page.close();
   }
@@ -178,7 +179,7 @@ export function keptByPerson(fields: { kind: string; label: string; required: bo
  * whichever page of the form they left it. What they typed, picked or passed stays; only what is
  * still open is filled. A page that already confirms the application comes back as sent.
  */
-export async function continueJob(jev: JevClient, profile: Profile, job: Job): Promise<FillReport> {
+export async function continueJob(jev: JevClient, profile: Profile, job: Job, own: OwnAnswer[] = []): Promise<FillReport> {
   const started = Date.now();
   let r: FillReport;
   try {
@@ -220,14 +221,14 @@ export async function continueJob(jev: JevClient, profile: Profile, job: Job): P
     const d = without(all, keep);
     trace(`${job.company}: carrying on, ${keep.size} answer(s) kept, ${d.fields.length} still open`);
     const earlier = [...r.earlier, ...(samePage ? r.fields.filter((f) => all.fields.some((x) => x.label === f.label && keep.has(keepKey(x)))) : r.fields)];
-    return await fillPage(page, jev, profile, job, d, { page: samePage ? r.page : r.page + 1, earlier, started, jevCostUsd: r.jevCostUsd, keep });
+    return await fillPage(page, jev, profile, job, d, { page: samePage ? r.page : r.page + 1, earlier, started, jevCostUsd: r.jevCostUsd, keep, own, answered: [...(r.answered ?? []), ...answeredByHand(own, all.fields.filter((f) => keep.has(keepKey(f))))] });
   } finally {
     page.close();
   }
 }
 
 /** Fills the page the tab shows, from its dump, and reports what the page holds afterwards. */
-async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, at: { page: number; earlier: FieldReport[]; started: number; jevCostUsd?: number; signal?: AbortSignal; keep?: Keep }): Promise<FillReport> {
+async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, at: { page: number; earlier: FieldReport[]; started: number; jevCostUsd?: number; signal?: AbortSignal; keep?: Keep; own: OwnAnswer[]; answered?: string[] }): Promise<FillReport> {
   const look = async () => without(await dump(page), at.keep);
   await readDropdownOptions(page, d.fields);
   // A page that was still drawing itself when it was read has more on it now (Workday brings its sections in one by one).
@@ -249,7 +250,7 @@ async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, 
     await readDropdownOptions(page, d.fields);
   }
   trace(`${job.company}: options read ${Date.now() - at.started}ms`);
-  const plan = await mapForm(jev, profile, job, d);
+  const plan = placeOwn(await mapForm(jev, profile, job, d), d, at.own, profile, job);
   trace(`${job.company}: mapped ${Date.now() - at.started}ms`);
   // The resume goes in first: some boards (Lever) read it and write what they find into the form,
   // and the profile's values have to be the ones that stay.
@@ -308,14 +309,17 @@ async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, 
     failedRaw = [...failedRaw.filter((x) => !wiped.some((f) => f.selector === x.selector)), ...still];
     trace(`${job.company}: put back ${wiped.length - still.length} of ${wiped.length} wiped value(s) after ${wait}ms`);
   }
-  failedRaw = [...(await secondLook(page, jev, profile, job, d, plan, failedRaw)), ...uploadFailures];
-  failedRaw = await followUp(page, jev, profile, job, d, plan, failedRaw, at.keep);
+  failedRaw = [...(await secondLook(page, jev, profile, job, d, plan, failedRaw, at.own)), ...uploadFailures];
+  failedRaw = await followUp(page, jev, profile, job, d, plan, failedRaw, at.own, at.keep);
   // An attempt that ran out of time was replaced by another: it must not write over that one's plan or report.
   at.signal?.throwIfAborted();
   savePlan(job.id, d, plan);
   const read = await readBack(page, d, plan, failedRaw, uploaded);
   guide.learn([...read.failed, ...read.leftBlank]);
-  const partial = { jobId: job.id, company: job.company, title: job.title, ats: job.ats, ...read, takeHome: d.takeHome, page: at.page, earlier: at.earlier, hasNext: !!pickNext(plan.submitSelectors), seconds: (Date.now() - at.started) / 1000, jevCostUsd: (at.jevCostUsd ?? 0) + plan.jevCostUsd };
+  const hasNext = !!pickNext(plan.submitSelectors);
+  const answered = [...new Set([...(at.answered ?? []), ...answeredOn(onForm(plan, await controlStates(page, plan.fields.map((f) => f.selector)), read.fields.map((f) => f.shown)))])];
+  const failed = [...read.failed, ...unasked(at.own, answered, hasNext)];
+  const partial = { jobId: job.id, company: job.company, title: job.title, ats: job.ats, ...read, failed, reason: ownReasons(plan, failed), answered, takeHome: d.takeHome, page: at.page, earlier: at.earlier, hasNext, seconds: (Date.now() - at.started) / 1000, jevCostUsd: (at.jevCostUsd ?? 0) + plan.jevCostUsd };
   return saveReport({ ...partial, ready: isReady(partial) });
 }
 
@@ -325,7 +329,7 @@ async function fillPage(page: Page, jev: JevClient, profile: Profile, job: Job, 
  * selector, and controls that are new are mapped and filled like the rest. The dump and the plan are
  * updated in place, so every later step sees the page as it is.
  */
-async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: Failure[], keep?: Keep): Promise<Failure[]> {
+async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: Failure[], own: OwnAnswer[], keep?: Keep): Promise<Failure[]> {
   let out = failed;
   for (let round = 0; round < FORM.followUpRounds; round++) {
     const now = without(await dump(page), keep);
@@ -345,7 +349,8 @@ async function followUp(page: Page, jev: JevClient, profile: Profile, job: Job, 
     // Ids are per read of the page, so the new fields get ids of their own.
     const added = fresh.map((f) => ({ ...f, id: `r${round}${f.id}` }));
     await readDropdownOptions(page, added);
-    const more = await mapForm(jev, profile, job, { ...now, fields: added });
+    const asked = { ...now, fields: added };
+    const more = placeOwn(await mapForm(jev, profile, job, asked), asked, own, profile, job);
     out = [...out, ...(await applyFills(page, more.fills, profile, guideFor({ ...now, fields: added })))];
     d.fields.push(...added);
     plan.fields.push(...more.fields);
@@ -398,7 +403,7 @@ const pageSignature = (d: FieldsDump) => `${d.url.split("#")[0]}\n${d.fields.map
  * agrees that the form goes on, so that such a run does not send a form whose last button happens
  * to be called Continue.
  */
-export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts: { dry: boolean; submit?: boolean }): Promise<FillReport> {
+export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts: { dry: boolean; submit?: boolean; own?: OwnAnswer[] }): Promise<FillReport> {
   const r = loadReport(job.id);
   const { dump: before, plan } = loadPlan(job.id);
   const next = pickNext(plan.submitSelectors);
@@ -407,7 +412,9 @@ export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts:
   const hold = (reason: string): FillReport => saveReport({ ...r, ready: false, reason, stuck: reason, failed: [...r.failed, { selector: next.selector, label: next.text, why: reason }] });
   const page = await pageFor(job.id);
   try {
-    if (opts.dry || !opts.submit) {
+    // An answer of the person's own that no page has asked for yet: this button must not turn out to send the form without it.
+    const own = opts.own ?? [];
+    if (opts.dry || !opts.submit || neverAsked(own, r.answered ?? []).length) {
       const state = await decidePageState(jev, await page.evaluate<string>("window.__awj.pageText()"), r.url, job.id);
       if (state.hasMorePages < 0.5) return hold(`could not tell that "${next.text}" leads to another page and does not send the form, so the ${opts.dry ? "rehearsal" : "run"} stopped here${opts.dry ? "" : ": check the page, then press it yourself"}`);
     }
@@ -464,7 +471,7 @@ export async function nextPage(jev: JevClient, profile: Profile, job: Job, opts:
       return saveReport({ ...blockedReport(job, `after "${next.text}" the page was: ${state.state}`, d.url), earlier, page: r.page + 1 });
     }
     trace(`${job.company}: page ${r.page + 1}, ${d.fields.length} fields`);
-    return await fillPage(page, jev, profile, job, d, { page: r.page + 1, earlier, started, jevCostUsd: cost });
+    return await fillPage(page, jev, profile, job, d, { page: r.page + 1, earlier, started, jevCostUsd: cost, own, answered: r.answered ?? [] });
   } finally {
     page.close();
   }
@@ -478,7 +485,7 @@ export const shouldAdvance = (r: FillReport) => r.state === "filled" && !r.stuck
  * A dropdown that refused the value JEV named gets its real options gathered, cut to the closest few, and JEV picks among those.
  * A search box whose starter suggestions held nothing for the candidate is asked again as a value to type.
  */
-async function secondLook(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: { selector: string; why: string }[]): Promise<{ selector: string; why: string }[]> {
+async function secondLook(page: Page, jev: JevClient, profile: Profile, job: Job, d: FieldsDump, plan: FillPlan, failed: { selector: string; why: string }[], own: OwnAnswer[]): Promise<{ selector: string; why: string }[]> {
   const again: DumpedField[] = [];
   for (const f of d.fields) {
     if (f.kind !== "combobox" && f.kind !== "select") continue;
@@ -494,7 +501,8 @@ async function secondLook(page: Page, jev: JevClient, profile: Profile, job: Job
     }
   }
   if (!again.length) return failed;
-  const second = await mapForm(jev, profile, job, { ...d, fields: again });
+  const asked = { ...d, fields: again };
+  const second = placeOwn(await mapForm(jev, profile, job, asked), asked, own, profile, job);
   const stillFailed = await applyFills(page, second.fills, profile, guideFor(d));
   for (const p of second.fields) {
     const i = plan.fields.findIndex((x) => x.selector === p.selector);
@@ -514,19 +522,39 @@ async function secondLook(page: Page, jev: JevClient, profile: Profile, job: Job
   return [...failed.filter((f) => !settled.has(f.selector)), ...stillFailed];
 }
 
+/** What the person's own answers left undone on a page: refused as given, or not on it. */
+const ownFailures = (plan: FillPlan, holds: Failure[]): FillReport["failed"] =>
+  holds.map((f) => {
+    const p = plan.fields.find((x) => x.selector === f.selector);
+    return { ...f, label: p?.own ?? p?.label ?? f.selector, ...(p?.own !== undefined ? { own: p.action === "review" ? ("refused" as const) : ("unset" as const) } : {}) };
+  });
+/** The controls that count as asking their question: one another answer switched off, without showing what it was given, does not. */
+const onForm = (plan: FillPlan, states: string[], shown: string[]): FillPlan["fields"] => plan.fields.filter((f, i) => states[i] !== "off" || f.action !== "fill" || showsPlanned(f, shown[i] ?? ""));
+/** The controls an own answer could not go in, each question once. */
+const refusedOwn = (plan: FillPlan): Failure[] => plan.fields.filter((f, i) => f.own !== undefined && f.action === "review" && plan.fields.findIndex((x) => x.own === f.own && x.action === "review") === i).map((f) => ({ selector: f.selector, why: f.note ?? "it does not fit" }));
+/** On the last page, the person's answers no page asked for. */
+const unasked = (own: OwnAnswer[], answered: string[], hasNext: boolean): FillReport["failed"] => (hasNext ? [] : neverAsked(own, answered).map((o) => ({ selector: "form", label: o.question, why: "the form no longer asks this", own: "refused" as const })));
+/** Why the person's own answers hold the form, in words for them, or null. */
+function ownReasons(plan: FillPlan, failed: FillReport["failed"]): string | null {
+  const said = failed.filter((f) => f.own).map((f) => ownReason(plan.fields.find((p) => p.selector === f.selector)?.own ?? f.label, f.why));
+  return said.length ? [...new Set(said)].join(" ") : null;
+}
+
 /** Reads the page back against the plan: what each field shows, what did not land, what is still empty. */
 async function readBack(page: Page, d: FieldsDump, plan: FillPlan, failedRaw: Failure[], uploaded = new Set<string>()): Promise<Pick<FillReport, "url" | "state" | "reason" | "fields" | "drafts" | "reviews" | "failed" | "leftBlank" | "missingRequired" | "asks">> {
   const shown = await shownValues(page, plan.fields.map((f) => f.selector));
   const fields = plan.fields.map((f, i) => ({ label: f.label, required: f.required, action: f.action, shown: uploaded.has(f.selector) ? path.basename(f.value ?? "") : shown[i] ?? "", note: f.note }));
   const labelOf = (selector: string) => plan.fields.find((f) => f.selector === selector)?.label ?? selector;
+  const isOwn = (selector: string) => plan.fields.some((f) => f.selector === selector && f.own !== undefined);
   // The last line of defence: a value the plan wanted that the page does not show is a failure, whatever happened on the way.
   const states = await controlStates(page, plan.fields.map((f) => f.selector));
-  const failed = [...failedRaw, ...notOnScreen(plan.fields, states)];
+  const failed = [...failedRaw, ...refusedOwn(plan), ...notOnScreen(plan.fields, states)];
   // A page with nothing to fill and no button on it was read while it was not there: it proves nothing and is never ready.
   if (!plan.fields.length && !plan.submitSelectors.length) failed.push({ selector: "form", why: "the page showed nothing to fill and no button when it was read" });
   plan.fields.forEach((f, i) => {
     if (states[i] === "off" || failed.some((x) => x.selector === f.selector)) return;
     const shownNow = fields[i]?.shown ?? "";
+    if (meantEmpty(f) && !shownNow) return;
     if ((f.action === "fill" || f.action === "upload") && !shownNow) {
       failed.push({ selector: f.selector, why: states[i] === "missing" ? "the control is no longer on the page" : "the value is not confirmed on the page" });
     } else if (f.action === "fill" && f.value && !showsPlanned(f, shownNow)) {
@@ -540,8 +568,8 @@ async function readBack(page: Page, d: FieldsDump, plan: FillPlan, failedRaw: Fa
     reason: null,
     fields,
     drafts: plan.drafts,
-    reviews: plan.reviews,
-    failed: holds.map((f) => ({ ...f, label: labelOf(f.selector) })),
+    reviews: plan.reviews.filter((x) => !isOwn(x.selector)),
+    failed: ownFailures(plan, holds),
     leftBlank: leftBlank.map((f) => ({ ...f, label: labelOf(f.selector) })),
     missingRequired: emptyRequired(d, plan, fields.map((f) => f.shown), states),
     asks: asksFor(d, emptyRequiredFields(d, plan, fields.map((f) => f.shown), states)),
@@ -565,9 +593,11 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
   try {
     const dumped = (selector: string) => d.fields.find((f) => f.selector === selector);
     const open = new Map<string, OpenField>();
+    // What the person answered for this posting is settled: neither the memory nor the writer is asked about it.
+    const isOwn = (selector: string) => plan.fields.some((f) => f.selector === selector && f.own !== undefined);
     const add = (selector: string, why: string) => {
       const f = dumped(selector);
-      if (f && !open.has(selector)) open.set(selector, { selector, kind: f.kind, label: f.label, question: f.kind === "checkbox" || f.kind === "radio" ? f.section : "", hint: f.hint || f.placeholder, required: f.required, maxLength: f.maxLength, options: f.options.map((o) => o.label), why });
+      if (f && !isOwn(selector) && !open.has(selector)) open.set(selector, { selector, kind: f.kind, label: f.label, question: f.kind === "checkbox" || f.kind === "radio" ? f.section : "", hint: f.hint || f.placeholder, required: f.required, maxLength: f.maxLength, options: f.options.map((o) => o.label), why });
     };
     for (const x of plan.drafts) add(x.selector, `needs writing (${x.intent})`);
     for (const x of plan.reviews) {
@@ -597,6 +627,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     for (const [selector, value] of rights) filled.push({ label: dumped(selector)?.label ?? "", value });
     const openFields = [...open.values()].filter((o) => !rights.has(o.selector));
     const company = entry?.job.company ?? r.company;
+    const own = entry?.answers ?? [];
     const fingerprint = contextFingerprint(profile);
     const useMemory = MEMORY.enabled && !opts.fresh;
     const mem = useMemory ? loadMemory() : null;
@@ -649,7 +680,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     const fills: Fill[] = resolution.answers
       .map((a) => ({ selector: a.selector, kind: open.get(a.selector)?.kind ?? "text", value: a.value }))
       .filter((f) => !(f.kind === "checkbox" && !/^(true|yes|1|on|checked)$/i.test(f.value)));
-    let failedRaw: Failure[] = [...(await applyFills(page, fills, profile, guideFor(d))), ...r.failed.filter((x) => dumped(x.selector)?.kind === "file").map(({ selector, why }) => ({ selector, why }))];
+    let failedRaw: Failure[] = [...(await applyFills(page, fills, profile, guideFor(d))), ...r.failed.filter((x) => dumped(x.selector)?.kind === "file" && !x.own).map(({ selector, why }) => ({ selector, why })), ...r.failed.filter((x) => x.own === "unset" || (isOwn(x.selector) && !x.own)).map(({ selector, why }) => ({ selector, why }))];
     // An answer that named a heading, where the box already held a choice under that heading, is written down as the whole
     // path ("Job Board > Other"): the read-back, the memory and the check before Submit then all read the box the same way.
     for (const f of fills) if (f.picked && !f.picked.toLowerCase().includes(f.value.toLowerCase())) f.value = `${f.value} > ${f.picked}`;
@@ -657,7 +688,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     // An answer Claude gave may have brought up a further question. JEV fills what it can of those; what it cannot is open on the next look.
     if (opts.jev && entry) {
       const fieldsBefore = plan.fields.length;
-      failedRaw = await followUp(page, opts.jev, profile, entry.job as unknown as Job, d, plan, failedRaw);
+      failedRaw = await followUp(page, opts.jev, profile, entry.job as unknown as Job, d, plan, failedRaw, own);
       if (plan.fields.length > fieldsBefore) savePlan(jobId, d, plan);
     }
     const after = await shownValues(page, plan.fields.map((f) => f.selector));
@@ -670,7 +701,8 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       const shown = was?.action === "upload" && was.shown ? was.shown : after[i] ?? "";
       return { label: f.label, required: f.required, action: recalled.has(f.selector) ? "memory" : answered.has(f.selector) ? "claude" : f.action, shown, note: f.note };
     });
-    if (mem && !sameForm) {
+    failedRaw.push(...refusedOwn(plan));
+    if (mem && !sameForm && openFields.length) {
       const landed = (selector: string) => !!after[plan.fields.findIndex((f) => f.selector === selector)];
       saveMemory(remember(loadMemory(), { jobId: memoryKey, company, fingerprint, open: openFields, resolution, landed, recalled: new Set(recalled.keys()) }));
     }
@@ -679,21 +711,26 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       [
         ...failedRaw,
         // Anything the plan or Claude wanted in the form that the page does not show.
-        ...plan.fields.filter((f, i) => (f.action === "fill" || f.action === "upload" || fills.some((x) => x.selector === f.selector)) && !fields[i]?.shown && states[i] !== "off" && !failedRaw.some((x) => x.selector === f.selector)).map((f) => ({ selector: f.selector, why: "the value is not confirmed on the page" })),
+        ...plan.fields.filter((f, i) => (f.action === "fill" || f.action === "upload" || fills.some((x) => x.selector === f.selector)) && !meantEmpty(f) && !fields[i]?.shown && states[i] !== "off" && !failedRaw.some((x) => x.selector === f.selector)).map((f) => ({ selector: f.selector, why: "the value is not confirmed on the page" })),
         // And anything that shows some other value than the one it was given, whatever happened on the way.
         ...showsAnother(plan.fields, fills, fields.map((f) => f.shown), states).filter((x) => !failedRaw.some((y) => y.selector === x.selector)),
         ...notOnScreen(plan.fields, states),
       ],
       fields.map((f) => f.shown),
     );
+    const answeredNow = [...new Set([...(r.answered ?? []), ...answeredOn(onForm(plan, states, after))])];
+    const failed = [...ownFailures(plan, holds), ...unasked(own, answeredNow, r.hasNext)];
+    const mine = ownReasons(plan, failed);
     const next: Omit<FillReport, "ready"> = {
       ...r,
+      reason: mine ?? (r.reason?.startsWith(OWN_REASON) ? null : r.reason),
+      answered: answeredNow,
       fields,
       // An open question Claude chose to leave blank is settled too, unless it is required and still empty.
       drafts: plan.drafts.filter((x) => stillRequired.has(x.selector)),
       // An open field Claude chose to leave blank is settled, unless it is still a required field with nothing in it.
-      reviews: plan.reviews.filter((x) => stillRequired.has(x.selector)),
-      failed: holds.map((f) => ({ ...f, label: labelOf(f.selector) })),
+      reviews: plan.reviews.filter((x) => stillRequired.has(x.selector) && !isOwn(x.selector)),
+      failed,
       leftBlank: leftBlank.map((f) => ({ ...f, label: labelOf(f.selector) })),
       missingRequired: emptyRequired(d, plan, fields.map((f) => f.shown), states),
     asks: asksFor(d, emptyRequiredFields(d, plan, fields.map((f) => f.shown), states)),
@@ -702,7 +739,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       writerCalled: !sameForm && openFields.some((f) => !recalled.has(f.selector)),
     };
     // A verdict other than ready holds the page whatever it shows: it is recorded as a review the person has to settle.
-    const held = resolution.verdict === "ready" ? next : { ...next, reason: resolution.reason || next.reason };
+    const held = resolution.verdict === "ready" ? next : { ...next, reason: [mine, resolution.reason].filter(Boolean).join(" ") || next.reason };
     return saveReport({ ...held, ready: resolution.verdict === "ready" && isReady(held) });
   } finally {
     page.close();

@@ -9,7 +9,7 @@ import type { Method } from "../knowledge/sites.js";
 import type { Profile } from "../profile/schema.js";
 import { sleep, type Page } from "./cdp.js";
 import { pickDate } from "./calendar.js";
-import { dayOff, showsPicked, showsValue } from "../util/dates.js";
+import { dayOff, sameText, showsPicked, showsValue } from "../util/dates.js";
 import { fillDropdown, fillDropdownByClicking } from "./dropdowns.js";
 import { showsPlanned, type Failure, type Fill } from "./report.js";
 import { controlStates, inFront, script, shownValues, trace, type Point } from "./session.js";
@@ -175,6 +175,8 @@ export function tookChoice(f: Fill, shown: string): boolean {
 
 /** True when a box shows the very value it is about to be given. Only a box that shows something counts: an unticked checkbox is written as before. */
 export function rightAlready(f: Fill, shown: string): boolean {
+  // The person's own answer is written unless the box shows that very text: a longer, older answer can look close enough.
+  if (f.own) return !!shown && f.kind !== "calendar" && sameText(f.value, shown);
   return !!shown && f.kind !== "file" && f.kind !== "calendar" && showsPlanned(f, shown);
 }
 

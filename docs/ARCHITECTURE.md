@@ -297,8 +297,7 @@ JSON, with the token the server made at start and put in that page
 review field becomes a question; `questionFor` decides whether the page
 may ask it (`ask`), or must point at the profile (`profile`: the right to
 work, per country) or at the form (`sign`). `saveAnswers` writes an answer
-to the job (`QueueEntry.answers`, merged into the profile that job's fill
-sees, `forJob` in the pipeline) or, when the person ticked "remember", to
+to the job (`QueueEntry.answers`, placed by `src/answers/own.ts`, below) or, when the person ticked "remember", to
 the profile's standing answers, and puts the job back in the queue.
 
 `readInbox` places replies: `candidatesFor` finds the applications an
@@ -386,6 +385,26 @@ machine's. `knowledge --share` writes the merged notes into the shipped
 file for a pull request. Reasons are passed through `sanitize`, which takes
 out every quoted value, address and long number, so the shared file holds
 nothing about the person.
+
+### The person's own answers for one posting (`src/answers/own.ts`)
+
+`QueueEntry.answers` holds what the person answered, or changed, on one
+posting's form. `placeOwn` puts each into the plan right after `mapForm`, so
+it stands above the mapper, and `resolveJob` leaves its control out of what
+the memory and the writer are asked. The answers reach no model and are kept
+under no key, so they are used for no other job, and the rest of the form is
+filled as it was before without a new call.
+
+- The question is matched by label, by section and label, or by the heading
+  of a group of boxes, whatever the case, spacing, asterisks or "(required)".
+- It is shaped for its control: an option of the list, a date, a number, a
+  tick. The read-back asks for that very text (`sameText`).
+- The profile still wins on a fact: `gateAnswer` checks the right to work,
+  and a name, contact detail, school or citizenship is changed in the profile.
+  A signature stays the person's to give on the form.
+- An answer that cannot go in as given leaves its control empty and holds the
+  form (`failed[].own`, `reason`), and so does one whose question no page asks.
+  A question that a later answer took off the form does not hold it.
 
 ### The answer memory (`src/answers/memory.ts`)
 

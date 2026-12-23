@@ -12,6 +12,10 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- An answer you give for one job is the answer on its form. It goes in above the
+  answer memory, JEV's choice and the writer, is read back word for word, and
+  leaves the rest of the form as it was. One the form cannot take, or that
+  goes against your profile, holds the form and says why.
 - Searches for people who may work in neither the United States nor Canada look
   harder in their own countries: each country's own listing is read, 100 more
   boards with engineering roles in India are polled, a plain title ("Software
