@@ -66,6 +66,12 @@ export function buildNeeds(entries: QueueEntry[], o: { report?: typeof loadRepor
           seen.add(v.label);
           items.push(questionFor(v.label, v.kind, v.options, v.why));
         }
+        // An answer they gave that the form could not take is asked for again, with what it can take.
+        for (const f of refused(r)) {
+          if (seen.has(f.label)) continue;
+          const q = questionFor(f.label, "text", r.asks?.find((a) => a.question === f.label)?.options ?? [], f.why);
+          items.push(q.kind === "ask" ? { ...q, note: f.why } : q);
+        }
         for (const d of r.drafts) if (!seen.has(d.label)) items.push(questionFor(d.label, "textarea", [], ""));
       } catch {
         items = [];
@@ -84,6 +90,9 @@ export function buildNeeds(entries: QueueEntry[], o: { report?: typeof loadRepor
   return needs;
 }
 
+/** The person's own answers that did not go on the form, for questions it does ask. */
+const refused = (r: ReturnType<typeof loadReport>) => (r.failed ?? []).filter((f) => f.own && f.selector !== "form");
+
 export type Answer = { question: string; answer: string; remember: boolean };
 
 /** The page showed something that is no longer so: the job moved on since it was loaded. */
@@ -93,7 +102,7 @@ export class Stale extends Error {}
 function openQuestions(id: string, report: typeof loadReport): Set<string> {
   try {
     const r = report(id);
-    return new Set([...r.reviews.map((v) => v.label), ...r.drafts.map((d) => d.label)]);
+    return new Set([...r.reviews.map((v) => v.label), ...r.drafts.map((d) => d.label), ...refused(r).map((f) => f.label)]);
   } catch {
     return new Set();
   }
@@ -132,7 +141,7 @@ export function saveAnswers(id: string, answers: Answer[], files: { profile?: st
     const e = mutateQueue((q) => {
       const was = q.entries.find((x) => x.job.id === id);
       if (!was) throw new Error(`No queue entry with id ${id}`);
-      const mine = clean.filter((a) => !a.remember).map(({ question, answer }) => ({ question, answer }));
+      const mine = clean.filter((a) => !a.remember).map(({ question, answer }) => ({ question, answer, at: Date.now() }));
       const others = (was.answers ?? []).filter((x) => !clean.some((k) => k.question === x.question));
       return updateEntry(q, id, { answers: [...others, ...mine], status: "queued", statusReason: null, waitingFor: null });
     }, files.queue);
