@@ -48,6 +48,8 @@ export const Resolution = z.object({
         value: z.string(),
         /** True when the same value answers the same question on any other company's form. */
         reusable: z.boolean().default(false),
+        /** True when the facts do not settle it. Such an answer never goes in: a required question is asked of the person instead. */
+        unsure: z.boolean().optional(),
       }),
     )
     .default([]),

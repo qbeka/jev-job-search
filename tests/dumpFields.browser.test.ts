@@ -3,15 +3,19 @@
  * Skipped without Chrome.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer as netServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Page, sleep, type Target } from "../src/browser/cdp.js";
-import { dump, install } from "../src/browser/session.js";
+import { applyFills } from "../src/browser/fill.js";
+import { dump, install, shownValues } from "../src/browser/session.js";
+import { ProfileSchema } from "../src/profile/schema.js";
 import { BROWSER, childEnv } from "../src/config.js";
 import { dropProfile } from "./dropProfile.js";
+
+const example = ProfileSchema.parse(JSON.parse(readFileSync(new URL("../data/profile.example.json", import.meta.url), "utf8")));
 
 describe.skipIf(!existsSync(BROWSER.chromePath))("reading a form", () => {
   let chrome: ChildProcess;
@@ -88,4 +92,24 @@ describe.skipIf(!existsSync(BROWSER.chromePath))("reading a form", () => {
     expect([await page.awj("holdsFile", "#a", "cv.pdf"), await page.awj("holdsFile", "#b", "cv.pdf")]).toEqual([true, false]);
     page.close();
   });
+
+  /** A sheet over the whole form with a cookie notice on it, as Workable shows it once the page has settled. */
+  const SHEET = `<div id="sheet" style="position:fixed;inset:0;z-index:9;background:#0008"><div><p>We use cookies</p><button type="button" onclick="document.getElementById('sheet').remove()">Decline all</button></div></div>`;
+  it("fills a box under a cookie sheet that came in late", async () => {
+    const page = await open(`<form><label for="a">First name *</label><input id="a" required></form>${SHEET}`);
+    await install(page);
+    const failed = await applyFills(page, [{ selector: "#a", kind: "text", value: "Sam" }], example, { prefer: () => "typed", landed: () => undefined });
+    expect(failed).toEqual([]);
+    expect(await shownValues(page, ["#a"])).toEqual(["Sam"]);
+    page.close();
+  }, 30_000);
+  it("types the parts of a date that listen only to keys", async () => {
+    const keys = `onbeforeinput="event.preventDefault()" onkeydown="if(/^[0-9]$/.test(event.key)){event.preventDefault();this.value=(this.value+event.key).slice(-(+this.dataset.n))}"`;
+    const page = await open(`<form><p>Start date</p><input id="m" aria-label="month" data-n="2" ${keys}><input id="y" aria-label="year" data-n="4" ${keys}><script>for (const i of document.querySelectorAll("input")) { let v = ""; Object.defineProperty(i, "_v", { get: () => v }); i.addEventListener("input", () => { i.value = v; }); i.addEventListener("keydown", () => { v = i.value; }); }</script></form>`);
+    await install(page);
+    const failed = await applyFills(page, [{ selector: "#m", kind: "text", value: "5" }, { selector: "#y", kind: "text", value: "2027" }], example);
+    expect(failed).toEqual([]);
+    expect(await shownValues(page, ["#m", "#y"])).toEqual(["5", "2027"]);
+    page.close();
+  }, 30_000);
 });

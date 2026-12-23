@@ -6,6 +6,7 @@
 import { BROWSER, FORM } from "../config.js";
 import type { DumpedField } from "../forms/fields.js";
 import { asksRegion } from "../forms/region.js";
+import { clearBanner } from "./banner.js";
 import { sleep, type Page } from "./cdp.js";
 import { inFront, norm, shownValues, trace, type Point } from "./session.js";
 import { CHOICE_PATH, showsValue } from "../util/dates.js";
@@ -52,6 +53,13 @@ export function pickOption(options: string[], value: string, hints: string[]): s
   // A short value ("+1") sits inside many options. With nothing of the candidate's to tell them apart, none of them is picked.
   if (!exact.length && !starts.length && want.length <= FORM.shortAnswerChars && includes.length > 1 && score(best(includes) ?? "") === 0) return null;
   if (pool.length) return best(pool);
+  // A phone code list writes "+1 United States" or "United States (+1)" where another says "+1 US - United States": the
+  // code and the country both have to be there, and only one row may have them.
+  const code = value.match(/\+\d{1,4}\b/)?.[0], country = norm(value.replace(/\+\d[\d\s-]*/g, " ").split(/\s[-\u2013]\s|[()]/).map((x) => x.trim()).filter(Boolean).pop() ?? "");
+  if (code && country.length > 3) {
+    const rows = options.filter((o) => new RegExp(`\\${code}(?!\\d)`).test(o) && word(country).test(norm(o)));
+    if (rows.length === 1) return rows[0]!;
+  }
   const head = norm(value.split(",")[0] ?? "");
   if (!head || head === want) return null;
   // The city alone proves nothing (there is an Edmonton in Kentucky): a region or country of the candidate's must be named too.
@@ -273,7 +281,8 @@ async function clickAndPick(page: Page, selector: string, whole: string, hints: 
   if (!(await openDropdown(page, selector))) return "control not found";
   let opts = await waitOptions(page, selector, false);
   if (!opts.length) {
-    // The first click may only have closed the list before it; a second one opens this list.
+    // The first click may only have closed the list before it, or landed on a cookie banner that came in late; a second one opens this list.
+    await clearBanner(page);
     await openDropdown(page, selector);
     opts = await waitOptions(page, selector, false);
   }

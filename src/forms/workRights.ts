@@ -510,6 +510,13 @@ export type Places = { countries: string[]; regions: string[][]; any: boolean; /
 const nowhere: Places = { countries: [], regions: [], any: false };
 const union = (...lists: string[][]) => [...new Set(lists.flat())];
 
+/** A posting that says its days are worked in the office of a city its location names: "5 days/week in our Toronto office". */
+function worksWhereListed(job: Job): boolean {
+  const said = [...(job.description ?? "").matchAll(/\b(?:days?(?:\s*(?:\/|a|per)\s*week)?|on-?\s?site|in[- ]office|in[- ]person|hybrid)\b[^.;\n]{0,30}?\b(?:in|at|from|out of)\b([^.;\n]{0,60})/gi)].map((m) => m[1]!).filter((s) => /\boffices?\b|\bHQ\b|headquarter/i.test(s));
+  const cities = job.locations.map((l) => l.split(/[,|(]/)[0]!.trim()).filter((c) => c.length > 2 && !/remote/i.test(c));
+  return said.length > 0 && cities.length > 0 && said.every((s) => cities.some((c) => s.toLowerCase().includes(c.toLowerCase())) && !US_CITY.test(s) && !countriesNamed(s).includes("United States"));
+}
+
 /** What the posting says about where the job is. */
 function placesOfPosting(asked: string, job: Job, form: FormFields): Places {
   const { countries, remoteAnywhere } = postingCountries(job.locations);
@@ -527,8 +534,9 @@ function placesOfPosting(asked: string, job: Job, form: FormFields): Places {
     // "Petah Tikva, IL" and "Naperville, IL" look alike: the posting's own words say which.
     all = union(all, countriesNamed(job.description ?? "").filter((c) => job.locations.some((l) => new RegExp(`,\\s*${COUNTRIES[c]?.code}\\s*$`).test(l))));
     if (required.some((c) => !all.includes(c))) all = union(all, required);
-    // A visa only the United States gives, on a posting that places the job elsewhere but speaks of the United States too.
-    if (US_PAPERS.test(asked) && !all.includes("United States") && (!job.description || countriesNamed(job.description).includes("United States") || US_CITY.test(job.description))) all = union(all, ["United States"]);
+    // A visa only the United States gives, on a posting that places the job elsewhere but speaks of the United States too,
+    // unless it says outright that the work is done in the office its location names.
+    if (US_PAPERS.test(asked) && !all.includes("United States") && !worksWhereListed(job) && (!job.description || countriesNamed(job.description).includes("United States") || US_CITY.test(job.description))) all = union(all, ["United States"]);
     return { countries: all, regions, any: false };
   }
   if (regions.length) return { countries: [], regions, any: false };
