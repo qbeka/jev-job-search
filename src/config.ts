@@ -444,12 +444,16 @@ export const WRITER = {
   /** The Claude API, used instead of Claude Code when ANTHROPIC_API_KEY is in .env. */
   apiUrl: "https://api.anthropic.com/v1/messages",
   apiVersion: "2023-06-01",
-  maxOutputTokens: 4_096,
+  /** The model's own thinking counts toward this, so it leaves room for that and the answer. Only what is used is paid for. */
+  maxOutputTokens: 16_000,
+  /** A busy or failing API is asked again this often, after a pause that doubles each time. */
+  apiRetries: 2,
+  apiRetryBaseMs: 1_500,
   /**
    * Claude API prices per million tokens for the model above, only to report what API calls cost.
    * Check them against https://www.anthropic.com/pricing when the model changes.
    */
-  apiPricesPerMillion: { input: 3, cacheWrite: 3.75, cacheRead: 0.3, output: 15 },
+  apiPricesPerMillion: { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
   /**
    * The Codex CLI, run headless on the person's ChatGPT plan (WRITER_BACKEND=codex). An empty model
    * means the one Codex itself is set to; WRITER_MODEL in .env names another.

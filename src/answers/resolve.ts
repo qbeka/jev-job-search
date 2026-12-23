@@ -201,6 +201,7 @@ const effortFor = (purpose: WriterCall["purpose"]): string => (purpose === "tail
 /** The shape of a Claude API reply, as far as the writer reads it. */
 const ApiReply = z.object({
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  stop_reason: z.string().nullable().optional(),
   usage: z.object({ input_tokens: z.number().optional(), cache_creation_input_tokens: z.number().optional(), cache_read_input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional(),
 });
 
@@ -215,26 +216,44 @@ async function callApi(prompt: string, system: string, meta: { purpose: WriterCa
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set. Add it to .env, or remove WRITER_BACKEND=api to use Claude Code.");
   const started = Date.now();
-  const res = await fetch(WRITER.apiUrl, {
+  const model = writerModel("api");
+  const ask = (effort: string | null): Promise<Response> => fetch(WRITER.apiUrl, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": WRITER.apiVersion },
     body: JSON.stringify({
-      model: writerModel("api"),
+      model,
       max_tokens: WRITER.maxOutputTokens,
+      // Left out, the model picks its own default, which is a slower and dearer one than a form field needs.
+      ...(effort ? { output_config: { effort } } : {}),
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: prompt }],
     }),
     signal: AbortSignal.timeout(WRITER.timeoutMs),
   });
-  const body: unknown = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  let effort: string | null = effortFor(meta.purpose);
+  let res: Response;
+  let body: unknown;
+  for (let tries = 0; ; ) {
+    res = await ask(effort);
+    body = await res.json().catch(() => ({}));
+    if (res.ok) break;
     // The error body never carries the key; the message is enough and nothing else is shown.
     const message = typeof body === "object" && body && "error" in body ? String((body as { error?: { message?: string } }).error?.message ?? "") : "";
+    // A WRITER_MODEL from before effort existed refuses it, and is asked without.
+    if (res.status === 400 && effort && /effort/i.test(message)) { effort = null; continue; }
+    if ((res.status === 429 || res.status >= 500) && tries < WRITER.apiRetries) {
+      await new Promise((r) => setTimeout(r, WRITER.apiRetryBaseMs * 2 ** tries));
+      tries++;
+      continue;
+    }
     throw new Error(`the Claude API answered ${res.status}${message ? `: ${message.slice(0, 200)}` : ""}`);
   }
   const reply = ApiReply.parse(body);
   const text = reply.content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
   recordWriterCall({ result: text, usage: reply.usage, total_cost_usd: apiCostUsd(reply.usage ?? {}), duration_ms: Date.now() - started }, meta);
+  // Half an answer must never reach a form.
+  if (reply.stop_reason === "max_tokens") throw new Error("the writer's answer was cut off before it was done");
+  if (reply.stop_reason === "refusal") throw new Error("the writer declined to answer this one");
   return text;
 }
 
