@@ -12,6 +12,7 @@ import path from "node:path";
 import { z } from "zod";
 import { childEnv, DOCUMENTS, PATHS, WRITER, writerApi, writerBackend, writerModel } from "../config.js";
 import type { QueueEntry } from "../jobs/queue.js";
+import { allowsGaps } from "../forms/mapForm.js";
 import type { Profile } from "../profile/schema.js";
 import { BANK_DRAFTS, BANK_INTENTS } from "./bank.js";
 import { answerContext, jobContext } from "./context.js";
@@ -60,6 +61,14 @@ const SYSTEM = [
   "- note is for the candidate's own tracking sheet. what_they_do: one plain sentence on what the company builds, from the posting, or empty if the posting does not say. why_fit: one plain sentence tying a concrete fact about the candidate to this role, written as the candidate's own note: start with the fact, and never write \"the candidate\", \"he\" or \"she\". Under 30 words each, no em dashes, no hype words. Leave note out when no job is given.",
 ].join("\n");
 
+/** Added only for someone who allowed it, so nobody else's prompt or remembered answers change. */
+const GAPS = [
+  "The candidate allows small gaps to be worked out.",
+  "- When a required question only asks what they would prefer or what interests them (an industry or a kind of client, a team, a product area, an office among those offered, a way of working), and the facts do not say, choose the answer that fits their preferences, projects and this application best. Set inferred true on it, unsure false and reusable false, and keep the verdict \"ready\".",
+  "- They chose to apply, so a question whether this work, company or sector interests them is Yes unless their facts say otherwise.",
+  "- This never covers a fact about them, a promise, or a consent: the right to work, education, dates, experience, skill levels, pay, past employers, people they know, relocation, travel, health, identity, or anything legal. Those stay unsure or unanswered as above.",
+].join("\n");
+
 /** Everything about the candidate that is the same for every job: the voice guide, the facts and the starting drafts. */
 export function candidateContext(profile: Profile, { demographics = true }: { demographics?: boolean } = {}): Record<string, unknown> {
   const ctx = answerContext(profile, null, "");
@@ -93,7 +102,7 @@ export function candidateContext(profile: Profile, { demographics = true }: { de
  * model provider can cache it and each further form pays full price only for its own posting and fields.
  */
 export function buildSystem(profile: Profile): string {
-  return `${SYSTEM}\n\nThe candidate, the same for every form:\n${JSON.stringify(candidateContext(profile), null, 1)}`;
+  return `${SYSTEM}${allowsGaps(profile) ? `\n\n${GAPS}` : ""}\n\nThe candidate, the same for every form:\n${JSON.stringify(candidateContext(profile), null, 1)}`;
 }
 
 /** Changes whenever anything the writer is told about the candidate changes. Remembered answers are tied to it. */
