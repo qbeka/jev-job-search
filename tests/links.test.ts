@@ -1,6 +1,6 @@
 /** A pasted link: which posting it is, whatever shape the link came in, and where its form is. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { realLink } from "../src/jobs/addJob.js";
+import { fetchPosting, realLink } from "../src/jobs/addJob.js";
 import { applyUrlFor, leftPosting } from "../src/jobs/normalize.js";
 import { boardNames, boardsInPage, findGreenhousePosting } from "../src/sources/ats/greenhouse.js";
 import { leverEu, leverJobId, leverSlug } from "../src/sources/ats/lever.js";
@@ -42,6 +42,10 @@ describe("a Greenhouse job linked on the company's own site", () => {
     http.asked = [];
     expect(await findGreenhousePosting("https://acme.com/careers/role")).toBeNull();
     expect(http.asked).toEqual([]);
+  });
+  it("asks for the posting by its number when the board's list cannot be read or leaves it out", async () => {
+    http.answers[api("scm", "721888")] = { id: 721888, title: "Developer Internship", absolute_url: "https://job-boards.greenhouse.io/scm/jobs/721888", company_name: "Acme Capital", first_published: null, updated_at: "2026-12-04T12:20:44-05:00" };
+    expect(await fetchPosting("https://job-boards.greenhouse.io/scm/jobs/721888")).toMatchObject({ company: "Acme Capital", source: "greenhouse:scm", postedAt: "2026-12-04" });
   });
   it("finds the board a careers page names in its code", () => {
     const html = `<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeco"></script><iframe src="https://job-boards.greenhouse.io/embed/job_app?validityToken=x&amp;for=acmeco&amp;token=1"></iframe><a href="https://boards-api.greenhouse.io/v1/boards/acme-eu/jobs">`;

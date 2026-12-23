@@ -11,7 +11,8 @@ const GhJob = z.object({
   absolute_url: z.string(),
   location: z.object({ name: z.string() }).optional(),
   offices: z.array(z.object({ name: z.string().nullable(), location: z.string().nullable() })).optional(),
-  first_published: z.string().optional(),
+  // Null on some older postings, which are as open as the rest.
+  first_published: z.string().nullish(),
   updated_at: z.string().optional(),
   content: z.string().optional(),
   company_name: z.string().optional(),

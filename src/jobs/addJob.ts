@@ -25,7 +25,7 @@ export async function fetchPosting(url: string): Promise<Job | null> {
   const gh = greenhouseSlug(url);
   if (gh) {
     const id = greenhouseJobId(url);
-    return pick(await fetchGreenhouseBoard(gh, gh), id) ?? (id ? await fetchGreenhousePosting(gh, id) : null);
+    return pick(await fetchGreenhouseBoard(gh, gh).catch(() => []), id) ?? (id ? await fetchGreenhousePosting(gh, id) : null);
   }
   const lv = leverSlug(url);
   if (lv) return pick(await fetchLeverBoard(lv, lv, leverEu(url)), leverJobId(url));

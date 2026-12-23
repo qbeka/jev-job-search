@@ -46,6 +46,8 @@ changed for a person using the tool and what changed for a contributor.
   followed to the real posting, a European Lever link is read from Lever's own
   API, and a Greenhouse job linked on a company's own site gets its title,
   employer, place and form from the company's Greenhouse board.
+- A Greenhouse posting with no publishing date was left out of its board and read
+  from its page without its employer. It is now read like the others.
 - Teamtailor, Recruitee and Breezy forms are opened on their own page. Before,
   a Recruitee form could count as ready with only the resume in it.
 - A posting that was taken down and sent to the board's list of jobs is reported
