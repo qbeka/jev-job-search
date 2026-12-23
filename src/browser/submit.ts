@@ -29,19 +29,22 @@ export type SubmitResult = {
   excerpt: string;
 };
 
+/** An optional box that would not take its value was left empty when the form was filled, and an empty one is still true. */
+export const stillBlank = (f: { selector: string; required: boolean }, shown: string, leftBlank: string[]): boolean => !f.required && !shown && leftBlank.includes(f.selector);
+
 /**
  * What the page shows now against what each control was given: every planned fill, every answer the
  * writer gave, every attached file. The names of the controls that show something else. Read-back
  * after the fill can go stale (a later answer, a re-render), so this runs right before the click.
  */
-export async function verifyIntended(page: Page, plan: FillPlan, answers: { selector: string; value: string }[]): Promise<string[]> {
+export async function verifyIntended(page: Page, plan: FillPlan, answers: { selector: string; value: string }[], leftBlank: string[] = []): Promise<string[]> {
   const written = new Map(answers.map((a) => [a.selector, a.value]));
   const wanted = plan.fields
     .filter((f) => (f.action === "fill" && f.value) || written.has(f.selector))
     .map((f) => (written.has(f.selector) ? { ...f, value: written.get(f.selector) as string, optionLabel: null } : f));
   const shown = await shownValues(page, wanted.map((f) => f.selector));
   const states = await controlStates(page, wanted.map((f) => f.selector));
-  const wrong = wanted.filter((f, i) => states[i] !== "off" && !showsPlanned(f, shown[i] ?? "")).map((f) => `${f.label.slice(0, 50)} (wanted "${(f.optionLabel ?? f.value ?? "").slice(0, 30)}")`);
+  const wrong = wanted.filter((f, i) => states[i] !== "off" && !stillBlank(f, shown[i] ?? "", leftBlank) && !showsPlanned(f, shown[i] ?? "")).map((f) => `${f.label.slice(0, 50)} (wanted "${(f.optionLabel ?? f.value ?? "").slice(0, 30)}")`);
   for (const u of plan.uploads) {
     const name = path.basename(u.path);
     if (!(await page.awj<boolean>("showsFile", name))) wrong.push(`the file ${name} is not attached`);
@@ -75,7 +78,7 @@ export async function submitJob(jev: JevClient, jobId: string, opts: { force?: b
       const empty = emptyRequired(d, plan, await shownValues(page, selectors), await controlStates(page, selectors)).map((l) => l.slice(0, 50));
       if (empty.length) throw new Error(`not ready to submit, required fields are empty on the page: ${empty.join("; ")}`);
       // And every value is compared with what it was meant to be, as the page shows it now.
-      const wrong = await verifyIntended(page, plan, r.resolution?.answers ?? []);
+      const wrong = await verifyIntended(page, plan, r.resolution?.answers ?? [], (r.leftBlank ?? []).map((f) => f.selector));
       if (wrong.length) throw new Error(`not ready to submit, the page no longer shows what was entered: ${wrong.slice(0, 4).join("; ")}`);
     }
     await page.writesSettled(BROWSER.saveMs);

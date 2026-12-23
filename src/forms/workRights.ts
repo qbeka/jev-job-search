@@ -316,6 +316,7 @@ function readSentence(sentence: string): Reading | null {
   const s = sentence.replace(/\b(?:do|does)(?: not|n't)(?: (?:now|currently|presently))?,? (?:and|nor|or) (?:i )?(?:will(?: not|n't)?|won't)\b/gi, "will not")
   // Being able to prove a right is having it.
     .replace(/,?\s*\b(?:and|if so,?) (?:can|could|will|would) you (?:be able to )?(?:provide|show|submit|present) (?:valid |written |legal )?(?:proof|evidence|documentation|verification)(?: of (?:this|it|the same))?(?=\W*$)/i, "")
+    .replace(/\b(do) you (?:currently |already |presently )?(?:have|hold|possess) (?:any )?(?:valid |written |legal |satisfactory )?(?:proof|evidence|documentation|documents|verification) of (?:your )?(?=(?:\w+ ){0,2}(?:right|eligib|authori|permission|entitle))/i, "$1 you have ")
     .replace(/\b(?:(?:can|could|will|would) you(?: be able to)?|are you able to) (?:provide|show|submit|present|furnish|produce) (?:valid |written |legal |satisfactory )?(?:proof|evidence|documentation|documents|verification) of (?:your )?(?=(?:\w+ ){0,2}(?:right|eligib|authori|permission|entitle))/i, "do you have ")
     // "A US citizen or otherwise authorized to work in the US": the wider of the two is what is asked.
     .replace(/^(\W*are you (?:currently |either )?)((?:an? )?[^?]*?\b(?:citizens?|residents?|card holders?)),? or (?:are you )?(?:otherwise )?(?=((?:legally |lawfully |currently )*(?:authori[sz]ed|eligible|entitled|permitted) to work\b.*))/i, (all: string, lead: string, list: string, wider: string) => {
