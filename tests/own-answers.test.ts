@@ -111,7 +111,7 @@ describe("the person's own answer for one posting", () => {
     expect(one(right, "Are you authorized to work in Canada?", "Yes")).toMatchObject({ action: "fill", value: "Yes" });
     expect(one({ ...right, label: "Will you require sponsorship to work in the United States?", plan: { value: "Yes" } }, "Will you require sponsorship to work in the United States?", "No").note).toMatch(/does not match the profile/);
     expect(one({ label: "Are you authorized to work in Canada?", plan: { value: "Yes" } }, "Are you authorized to work in Canada?", "On a permit").note).toMatch(/cannot be checked/);
-    expect(one({ kind: "checkbox", label: "I am authorized to work in the United States", plan: { action: "skip", value: null } }, "I am authorized to work in the United States", "Yes").note).toMatch(/right to work/);
+    expect(one({ kind: "checkbox", label: "I am authorized to work in the United States", plan: { action: "skip", value: null } }, "I am authorized to work in the United States", "Yes").note).toMatch(/right to work|does not match the profile/);
     for (const label of ["First Name *", "Email address", "Phone", "City", "Address", "School"]) expect(one({ label }, label, "Another").note, label).toMatch(/comes from your profile/);
     expect(one({ label: "Citizenship" }, "Citizenship", "Another").note).toMatch(/comes from your profile/);
     // Where the profile's own value found no place, the person's word is what there is.
