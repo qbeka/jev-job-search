@@ -372,6 +372,6 @@ export function resumeMarkdown(profile: Profile, t: Tailored): string {
     }
   }
   lines.push("", "## Education");
-  for (const e of profile.education) lines.push(`- ${e.degree}, ${e.field}${e.minor ? `, minor in ${e.minor}` : ""}, ${e.school}, ${e.startYear} to ${e.status === "in_progress" ? "expected " : ""}${e.gradYear}`);
+  for (const e of profile.education) lines.push(`- ${e.degree}, ${e.field}${e.minor ? `, minor in ${e.minor}` : ""}, ${e.school}, ${e.startYear ? `${e.startYear} to ` : ""}${e.status === "in_progress" ? "expected " : ""}${e.gradYear}`);
   return lines.join("\n") + "\n";
 }

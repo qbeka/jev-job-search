@@ -126,9 +126,9 @@ export function valueFor(profile: Profile, key: ProfileKey): string | null {
     case "degree": return edu.degree;
     case "major": return edu.field;
     case "minor": return edu.minor ?? null;
-    case "education_start_date": return monthYearWords(edu.startMonth, edu.startYear);
+    case "education_start_date": return edu.startYear ? monthYearWords(edu.startMonth, edu.startYear) : null;
     case "education_start_month": return edu.startMonth ? monthName(edu.startMonth) : null;
-    case "education_start_year": return String(edu.startYear);
+    case "education_start_year": return edu.startYear ? String(edu.startYear) : null;
     case "graduation_date": return monthYearWords(edu.gradMonth, edu.gradYear);
     case "graduation_month": return edu.gradMonth ? monthName(edu.gradMonth) : null;
     case "graduation_year": return String(edu.gradYear);
