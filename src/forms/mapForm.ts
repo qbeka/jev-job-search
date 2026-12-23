@@ -290,8 +290,13 @@ export function gateAnswer(f: Pick<DumpedField, "label" | "section" | "hint" | "
     const own = truthOf({ label: value, section: "", hint: "", kind: "radio" }, profile, job, form);
     if (own && own.answer !== "Yes") return own.answer === "No" ? `the answer "${value.slice(0, 30)}" does not match the profile` : `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
   }
-  // "Neither", under statements about the right to work: true only when none of them is.
-  if (LEFTOVER.test(value) && value !== mine && ((f as Partial<DumpedField>).options ?? []).some((o) => o.label !== value && /^\W*(?:i|i'm|i\u2019m)\b/i.test(o.label) && truthOf({ label: o.label, section: "", hint: "", kind: "radio" }, profile, job, form)?.answer !== "No")) return `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
+  // "Neither", under statements about the right to work: true only when none of them is. A list with no such statement
+  // ("How did you hear about us?" with "I know someone there") is not about that, and "Other" is a plain answer to it.
+  if (LEFTOVER.test(value) && value !== mine) {
+    const statements = ((f as Partial<DumpedField>).options ?? []).filter((o) => o.label !== value && /^\W*(?:i|i'm|i\u2019m)\b/i.test(o.label))
+      .map((o) => truthOf({ label: o.label, section: "", hint: "", kind: "radio" }, profile, job, form));
+    if (statements.some(Boolean) && statements.some((t) => t?.answer !== "No")) return `your profile does not say whether "${value.slice(0, 40)}" is true, so the answer is yours`;
+  }
   return null;
 }
 
