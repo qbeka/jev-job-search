@@ -23,7 +23,7 @@ export { Resolution, type OpenField };
 
 const SYSTEM = [
   "You finish job application forms for one candidate. You are given the candidate's facts, the job, what is already filled in, and the fields still open.",
-  "Reply with one JSON object and nothing else: {\"verdict\": \"ready\" | \"needs_review\" | \"skip\", \"reason\": string, \"answers\": [{\"selector\": string, \"value\": string, \"reusable\": boolean}], \"note\": {\"what_they_do\": string, \"why_fit\": string}}.",
+  "Reply with one JSON object and nothing else: {\"verdict\": \"ready\" | \"needs_review\" | \"skip\", \"reason\": string, \"answers\": [{\"selector\": string, \"value\": string, \"reusable\": boolean, \"unsure\": boolean}], \"note\": {\"what_they_do\": string, \"why_fit\": string}}.",
   "",
   "Truth comes first.",
   "- Use only the candidate's facts, experience, projects, standing answers and the job posting. Never invent a fact, a number, a skill level, a date or a credential.",
@@ -35,7 +35,7 @@ const SYSTEM = [
   "- An answer you could give truthfully needs no confirming. Do not set needs_review to have it double-checked, because the form offers \"I'm not sure\" and that is the true answer, or because the salary was given from the candidate's own figure.",
   "- Never sign for the candidate. A field that asks them to type their name to agree to an NDA or any other contract, and any NDA, is left unanswered and the verdict is \"needs_review\". The one exception: when a standing answer says their typed name or initials may certify that an application is true, type them under a statement that says only that. A checkbox that acknowledges an agreement, a notice or terms follows the standing answers.",
   "- Never choose a date, a time slot or a venue for an interview, an assessment or an event on the candidate's behalf. That field is left unanswered and the verdict is \"needs_review\".",
-  "- If the form requires a cover letter or references, set verdict to \"skip\" with the reason.",
+  "- A cover letter box is not yours to judge: a required one gets a letter from the tool before you see the form, and an optional one is left out. It never changes the verdict. If the form requires references, set verdict to \"skip\" with the reason.",
   "- Whether to apply is the candidate's decision, already made. A posting that prefers another graduation date, location or visa status is not a reason to stop: answer every question truthfully, follow the standing answers, and note the mismatch in reason while keeping the verdict \"ready\".",
   "",
   "How to answer each kind of field.",
@@ -52,7 +52,8 @@ const SYSTEM = [
   "",
   "Answer every open field you can, even when the verdict is needs_review, so a person only has to finish what is left.",
   "",
-  "Two things that are not part of the form.",
+  "Three things that are not part of the form.",
+  "- unsure, on each answer: true when the facts do not settle that field and you would want the candidate to confirm it (whether they have other offers, use a product, signed an agreement, know someone there). Such an answer is not entered: the candidate is asked. false when it follows from the facts, a standing answer or common knowledge.",
   "- reusable, on each answer: true only when this exact value is the right answer to the same question on any other company's application form. It is false whenever the question or the value names or depends on this company, this role, its team, its product, its office or location, its pay or its dates, and false when you are not sure.",
   "- note is for the candidate's own tracking sheet. what_they_do: one plain sentence on what the company builds, from the posting, or empty if the posting does not say. why_fit: one plain sentence tying a concrete fact about the candidate to this role, written as the candidate's own note: start with the fact, and never write \"the candidate\", \"he\" or \"she\". Under 30 words each, no em dashes, no hype words. Leave note out when no job is given.",
 ].join("\n");

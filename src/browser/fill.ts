@@ -8,6 +8,7 @@ import { BROWSER } from "../config.js";
 import type { Method } from "../knowledge/sites.js";
 import type { Profile } from "../profile/schema.js";
 import { sleep, type Page } from "./cdp.js";
+import { clearBanner } from "./banner.js";
 import { pickDate } from "./calendar.js";
 import { dayOff, sameText, showsPicked, showsValue } from "../util/dates.js";
 import { fillDropdown, fillDropdownByClicking } from "./dropdowns.js";
@@ -180,24 +181,40 @@ export function rightAlready(f: Fill, shown: string): boolean {
   return !!shown && f.kind !== "file" && f.kind !== "calendar" && showsPlanned(f, shown);
 }
 
+/**
+ * Puts the keyboard in a box the way a person does, with a click. A sheet that came in late (a cookie banner over a
+ * Workable form) takes that click instead: the banner is declined and the box clicked again, and a box still covered
+ * is given the keyboard directly. False when it will not take it.
+ */
+async function takeKeyboard(page: Page, selector: string, at: Point): Promise<boolean> {
+  await page.click(at.x, at.y);
+  if (await page.awj<boolean>("hasFocus", selector)) return true;
+  if (await clearBanner(page)) {
+    const p = await page.awj<Point>("point", selector);
+    if (p.ok) await page.click(p.x, p.y);
+    if (await page.awj<boolean>("hasFocus", selector)) return true;
+  }
+  return page.awj<boolean>("focus", selector);
+}
+
 /** Types into a field with real key input, for the rare control that ignores a value set from script. */
 function typeInto(page: Page, selector: string, value: string): Promise<string | null> {
   return inFront(page, async () => {
     const p = await page.awj<Point>("point", selector);
     if (!p.ok) return "control not found";
-    await page.click(p.x, p.y);
     // Keys go wherever the focus is, so no focus on this exact control means no typing.
-    if (!(await page.awj<boolean>("hasFocus", selector))) return "could not focus the control";
+    if (!(await takeKeyboard(page, selector, p))) return "could not focus the control";
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt) {
         // A box that threw the text away may have been waiting for a script of its own, which a tab only loads once it
         // is in front. It is in front now, so give it a moment and type again.
         await sleep(BROWSER.retryAfterMs / 4);
-        await page.click(p.x, p.y);
-        if (!(await page.awj<boolean>("hasFocus", selector))) break;
+        if (!(await takeKeyboard(page, selector, p))) break;
       }
       await page.evaluate("window.__awj.selectAll()");
-      await page.type(value);
+      // The parts of a date (month, day, year) listen for the keys themselves and ignore text put in whole.
+      if (attempt && /^\d{1,4}$/.test(value)) await page.digits(value);
+      else await page.type(value);
       // Leave the box the way a person does. Some phone boxes throw away what was typed when focus is taken from them by script.
       await page.key("Tab");
       await sleep(BROWSER.pollMs);

@@ -661,6 +661,9 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       const prior = mem?.forms[memoryKey];
       if (!resolution.note && prior?.fingerprint === fingerprint && prior.resolution.note) resolution.note = prior.resolution.note;
     }
+    // What the writer itself is not sure of never goes in. A required one is then empty, so the person is asked just that.
+    resolution = { ...resolution, answers: resolution.answers.filter((a) => !a.unsure) };
+    let gated = false;
     // An answer about the right to work is held to the profile whoever gave it: the writer, or the memory.
     if (entry) {
       const refused = resolution.answers.flatMap((a) => {
@@ -673,6 +676,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
         const answers = resolution.answers.filter((a) => !dropped.has(a.selector));
         // An optional question is left blank, which is true. Only a required one waits for the person.
         const holding = refused.filter((x) => x.required);
+        gated = holding.length > 0;
         resolution = holding.length ? { ...resolution, verdict: "needs_review", reason: [resolution.reason, ...holding.map((x) => x.why)].filter(Boolean).join(" "), answers } : { ...resolution, answers };
       }
     }
@@ -695,6 +699,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     const states = await controlStates(page, plan.fields.map((f) => f.selector));
     const answered = new Set(resolution.answers.map((a) => a.selector));
     const stillRequired = new Set(emptyRequiredFields(d, plan, after, states).map((f) => f.selector));
+    resolution = settledVerdict(resolution, { gated, empty: stillRequired.size });
     const labelOf = (selector: string) => plan.fields.find((f) => f.selector === selector)?.label ?? selector;
     const fields = plan.fields.map((f, i) => {
       const was = r.fields[i];
@@ -745,6 +750,13 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     page.close();
   }
 }
+
+/**
+ * A review is for a required question nobody could answer. When every one of them has its answer on the page and none
+ * was refused, there is nothing for a person to do: a remark about the posting does not hold the form.
+ */
+export const settledVerdict = (r: Resolution, on: { gated: boolean; empty: number }): Resolution =>
+  r.verdict === "needs_review" && !on.gated && on.empty === 0 ? { ...r, verdict: "ready" } : r;
 
 /** Writes extra values (Claude's drafts and review decisions) into a form that fill already opened. */
 export async function setValues(profile: Profile, jobId: string, fills: Fill[]): Promise<{ failed: { selector: string; why: string }[]; shown: Record<string, string> }> {

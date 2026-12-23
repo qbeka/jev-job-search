@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isFormWrite } from "../src/browser/cdp.js";
 import { closestOptions, pickOption, sameItem } from "../src/browser/dropdowns.js";
 import { rightAlready, tookChoice } from "../src/browser/fill.js";
+import { settledVerdict } from "../src/browser/formRunner.js";
 import { askAgain, stillOpenReason } from "../src/run/pipeline.js";
 import { showsPicked } from "../src/util/dates.js";
 import { comparePages, fieldsBlamed, showsPlanned, isClean, isReady, pickNext, pickSubmit, notOnScreen, showsAnother, splitFailures } from "../src/browser/report.js";
@@ -15,6 +16,12 @@ describe("pickOption", () => {
     expect(pickOption(["Yes", "Yes, with conditions", "No"], "Yes", [])).toBe("Yes");
     expect(pickOption(["Bachelor's Degree", "Master's Degree"], "Bachelor", [])).toBe("Bachelor's Degree");
     expect(pickOption(["I am not a protected veteran", "I am a veteran"], "not a protected veteran", [])).toBe("I am not a protected veteran");
+  });
+
+  it("finds a phone code written another way, by its code and its country", () => {
+    expect(pickOption(["Canada (+1)", "United States (+1)", "India (+91)"], "+1 US - United States", [])).toBe("United States (+1)");
+    expect(pickOption(["Canada (+1)", "India (+91)"], "+1 US - United States", [])).toBeNull();
+    expect(pickOption(["United States (+1)", "United States Virgin Islands (+1340)"], "+1 US - United States", [])).toBe("United States (+1)");
   });
 
   it("breaks ties with the candidate's own places", () => {
@@ -322,5 +329,17 @@ describe("a form still open after Submit", () => {
   it("gives the page's own errors when it shows some", () => {
     const why = stillOpenReason(["Phone is required"]);
     expect(why).toBe("not sent: the form is still open after Submit (Phone is required)");
+  });
+});
+
+describe("a form the writer wants looked at", () => {
+  const review = { verdict: "needs_review" as const, reason: "The posting is UK based.", answers: [] };
+  it("is not held over a remark when every required question has its answer", () => {
+    expect(settledVerdict(review, { gated: false, empty: 0 }).verdict).toBe("ready");
+  });
+  it("is held while a required question is open, an answer was refused, or the job is to be skipped", () => {
+    expect(settledVerdict(review, { gated: false, empty: 1 }).verdict).toBe("needs_review");
+    expect(settledVerdict(review, { gated: true, empty: 0 }).verdict).toBe("needs_review");
+    expect(settledVerdict({ ...review, verdict: "skip" }, { gated: false, empty: 0 }).verdict).toBe("skip");
   });
 });

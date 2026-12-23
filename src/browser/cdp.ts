@@ -344,6 +344,15 @@ export class Page {
     await this.send("Input.insertText", { text });
   }
 
+  /** Digits as single key presses, for a box that listens to keys and not to text. */
+  async digits(text: string): Promise<void> {
+    for (const d of text) {
+      const ev = { key: d, code: `Digit${d}`, windowsVirtualKeyCode: 48 + Number(d), nativeVirtualKeyCode: 48 + Number(d) };
+      await this.send("Input.dispatchKeyEvent", { type: "keyDown", ...ev, text: d, unmodifiedText: d });
+      await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...ev });
+    }
+  }
+
   async key(key: "Escape" | "Enter" | "Backspace" | "Tab"): Promise<void> {
     const code = { Escape: 27, Enter: 13, Backspace: 8, Tab: 9 }[key];
     const ev = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };

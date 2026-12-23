@@ -198,6 +198,11 @@ describe("the country a question means", () => {
     expect(answer(h1b, canada, job("Toronto, Ontario, Canada", office))).toBeNull();
     expect(answer(h1b, india, job("Toronto, Ontario, Canada", office))).toBe("Yes");
     expect(answer(h1b, canada, job("Toronto, Ontario, Canada", "You will work with our Toronto team."))).toBe("No");
+    // Offices elsewhere are only mentioned: the days are worked in the one the location names.
+    const local = "Headquartered in New York, with offices in San Francisco and Toronto. Global: Based in New York with offices in SF. In-office availability : 5 days/week in our Toronto office";
+    expect(answer(h1b, canada, job("Toronto", local))).toBe("No");
+    expect(answer(h1b, india, job("Toronto", local))).toBe("Yes");
+    expect(answer(h1b, canada, job("Toronto", "Headquartered in New York. 5 days/week in our Toronto or San Francisco office."))).toBeNull();
     expect(answer(visa, canada, job("Toronto", "You must be authorized to work in the United States."))).toBeNull();
   });
   it("is never read from the employer's name", () => {
