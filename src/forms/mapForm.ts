@@ -226,6 +226,27 @@ export function signatureFor(f: Pick<DumpedField, "label" | "section" | "hint" |
   return SIGNATURE_LABEL.test(words) || /\bsignature\b|\bsign\b/i.test(words) ? `${first} ${last}` : null;
 }
 
+/** True when the person said once that small gaps, like which office or how much a field interests them, may be worked out from their profile. */
+export const allowsGaps = (profile: Profile): boolean => profile.answers.some((a) => /small gaps on forms/i.test(a.question) && polarity(a.answer) === "Yes");
+
+/** What is never worked out for anyone, whatever they allowed: a claim about them, a promise, or anything the law or an offer turns on. */
+const VITAL = new RegExp([
+  "authori[sz]|\\bvisa|sponsor|citizen|national(?:ity|s)?\\b|\\bpermit|clearance|right to work|eligib|immigra|export control|passport|security number|\\bssn\\b|\\bsin\\b",
+  "degree|diploma|\\bgpa\\b|\\bgrade|school|universit|colleg|graduat|major\\b|certificat|licen[cs]e|transcript|test score",
+  "salar|compensation|\\bpay\\b|\\bwage|\\brate\\b|remunerat|bonus|\\bequity\\b",
+  "experience|proficien|fluen|\\bskill|how (?:many|much|long|well|often)|years?\\b|familiar|have you|did you|are you (?:currently|able|willing|a |an |on )|can you|do you (?:have|hold|own|know|use|live|currently)|will you|would you be (?:able|willing|open)",
+  "employ|worked (?:for|at|with)|\\brefer|relative|related to|family member|conflict of interest|government (?:official|employee)|politically",
+  "relocat|commut|travel|on-?site|in[- ]office|hybrid|shift|overtime|weekend|hours|\\bdate\\b|\\bstart|notice|availab|deadline|offer",
+  "agree|consent|acknowledg|certif|attest|confirm|declar|\\bsign|privacy|terms\\b|\\bpolicy|\\bsms\\b|text messages?",
+  "health|medical|medicat|accommodat|disab|injur|\\b18\\b|\\b21\\b|\\bage\\b|criminal|convict|arrest|lawsuit|litigation",
+  "address|phone|e-?mail|\\bname\\b|emergency|where (?:are|do) you",
+].join("|"), "i");
+/** Whether a question is small enough to work out: what someone would rather do or finds interesting, never what is true of them. */
+export const smallGap = (f: Pick<DumpedField, "label" | "section" | "hint" | "options">, question = ""): boolean => {
+  const words = `${question} ${f.label} ${f.section ?? ""} ${f.hint ?? ""}`;
+  return !VITAL.test(words) && !BINDING.test(words) && !asksDemographics({ label: words, section: "", hint: "" });
+};
+
 /** "Have you applied to us before?" Nothing in a resume settles it. "Applied machine learning" is not it. */
 const APPLIED_Q = /\bappl(?:ied|y) (?:here|to|with|for|at)\b[^?]*\b(?:before|previously|in the past|(?:past|last) \w+ (?:days|weeks|months|years?))\b|\b(?:previously|ever|already|recently) (?:applied|submitted an application)\b(?! (?:machine|deep|statistic|math))|\b(?:previous|prior|past) applications?\b/i;
 /** "Are you active on our platform?" asks about the person's own use of the product. */

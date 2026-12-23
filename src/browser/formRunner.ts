@@ -9,7 +9,7 @@ import path from "node:path";
 import { BROWSER, FORM, MEMORY, RUN } from "../config.js";
 import { isApplicationForm, type DumpedField, type FieldsDump, type FillPlan } from "../forms/fields.js";
 import { noPlace } from "../forms/region.js";
-import { gateAnswer, hasChoosableOptions, mapForm, settledRights } from "../forms/mapForm.js";
+import { allowsGaps, gateAnswer, hasChoosableOptions, mapForm, settledRights, smallGap } from "../forms/mapForm.js";
 import { decidePageState, gateBefore, noFormNext } from "../forms/pageState.js";
 import type { JevClient } from "../jev/client.js";
 import { applyUrlFor, greenhouseFallbackUrl, leftPosting, type Job } from "../jobs/normalize.js";
@@ -662,7 +662,10 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
       if (!resolution.note && prior?.fingerprint === fingerprint && prior.resolution.note) resolution.note = prior.resolution.note;
     }
     // What the writer itself is not sure of never goes in. A required one is then empty, so the person is asked just that.
-    resolution = { ...resolution, answers: resolution.answers.filter((a) => !a.unsure) };
+    // One it worked out goes in only when the person allowed that, and only for a small question: this check, not the writer, decides which those are.
+    const small = (selector: string) => { const f = dumped(selector); return !!f && allowsGaps(profile) && smallGap(f, withQuestion(selector, f.label)); };
+    resolution = { ...resolution, answers: resolution.answers.filter((a) => !a.unsure && (!a.inferred || small(a.selector))).map((a) => (a.inferred ? { ...a, reusable: false } : a)) };
+    const workedOut = new Set(resolution.answers.filter((a) => a.inferred).map((a) => a.selector));
     let gated = false;
     // An answer about the right to work is held to the profile whoever gave it: the writer, or the memory.
     if (entry) {
@@ -704,7 +707,7 @@ export async function resolveJob(profile: Profile, entry: QueueEntry | null, job
     const fields = plan.fields.map((f, i) => {
       const was = r.fields[i];
       const shown = was?.action === "upload" && was.shown ? was.shown : after[i] ?? "";
-      return { label: f.label, required: f.required, action: recalled.has(f.selector) ? "memory" : answered.has(f.selector) ? "claude" : f.action, shown, note: f.note };
+      return { label: f.label, required: f.required, action: workedOut.has(f.selector) ? "inferred" : recalled.has(f.selector) ? "memory" : answered.has(f.selector) ? "claude" : f.action, shown, note: f.note };
     });
     failedRaw.push(...refusedOwn(plan));
     if (mem && !sameForm && openFields.length) {

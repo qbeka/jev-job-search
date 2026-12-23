@@ -50,6 +50,8 @@ export const Resolution = z.object({
         reusable: z.boolean().default(false),
         /** True when the facts do not settle it. Such an answer never goes in: a required question is asked of the person instead. */
         unsure: z.boolean().optional(),
+        /** True when it is the likeliest answer to a small question the facts leave open, given only when the person allowed that. */
+        inferred: z.boolean().optional(),
       }),
     )
     .default([]),
