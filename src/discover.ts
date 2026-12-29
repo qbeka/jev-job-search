@@ -72,7 +72,7 @@ export type DiscoverSummary = {
   skippedByJev: number;
   jevCostUsd: number;
   jevCalls: number;
-  /** Jobs queued only because nothing cleared the bar (see DISCOVER.fallbackTop). */
+  /** Jobs queued only to top a short list up (see DISCOVER.enough). */
   belowBar: number;
   /** The most common reasons jobs were left out, in plain words, most common first. */
   topReasons: { reason: string; count: number }[];
@@ -89,15 +89,32 @@ export function reasonGroup(reason: string): string {
   return reason;
 }
 
-/** When nothing clears the bar, the closest matches are queued anyway, marked, so a search never ends with nothing to look at. */
-export function promoteClosest(decided: Decided[], alreadyQueued: boolean): number {
-  if (alreadyQueued || decided.some((d) => d.fit?.decision === "apply")) return 0;
+/**
+ * Tops a short list up to DISCOVER.enough, so a search never ends with next to nothing to look at: first the matches
+ * keepBest left for later, then the closest ones below the bar, marked as such. A job ruled out for a reason (the right
+ * to work, the level, the pay) is never brought in. `waiting` are the jobs already in the queue. Returns how many joined.
+ */
+export function promoteClosest(decided: Decided[], waiting: ReadonlySet<string>): number {
+  const have = decided.filter((d) => d.fit?.decision === "apply");
+  const from = new Map<string, number>();
+  for (const d of have) from.set(companyKey(d.job.company), (from.get(companyKey(d.job.company)) ?? 0) + 1);
+  let room = DISCOVER.enough - new Set([...waiting, ...have.map((d) => d.job.id)]).size;
+  let joined = 0;
   const near = decided
-    .filter((d) => d.fit?.decision === "below_threshold" && d.fit.score >= DISCOVER.fallbackMinScore)
-    .sort((a, b) => (b.fit?.score ?? 0) - (a.fit?.score ?? 0))
-    .slice(0, DISCOVER.fallbackTop);
-  for (const d of near) d.fit = { ...(d.fit as FitResult), decision: "apply", reasons: [BELOW_BAR, ...(d.fit as FitResult).reasons] };
-  return near.length;
+    .filter((d) => d.fit?.decision === "below_threshold" && !waiting.has(d.job.id) && d.fit.score >= DISCOVER.fallbackMinScore)
+    .sort((a, b) => (b.fit?.score ?? 0) - (a.fit?.score ?? 0));
+  for (const d of near) {
+    if (room <= 0) break;
+    const k = companyKey(d.job.company), n = from.get(k) ?? 0;
+    if (n >= DISCOVER.enoughPerCompany) continue;
+    from.set(k, n + 1);
+    const fit = d.fit as FitResult;
+    d.fit = { ...fit, decision: "apply", reasons: fit.score < DISCOVER.applyThreshold ? [BELOW_BAR, ...fit.reasons] : fit.reasons };
+    d.reason = null;
+    room--;
+    joined++;
+  }
+  return joined;
 }
 
 export function topReasons(decided: Decided[], n = 3): { reason: string; count: number }[] {
@@ -123,8 +140,8 @@ export function homeCountries(rights: Pick<Profile["workAuthorization"], "author
 
 /** True for a posting that names one of the countries. */
 const inHomes = (job: Pick<Job, "locations">, homes: string[]): boolean => homes.length > 0 && postingCountries(job.locations).countries.some((c) => homes.includes(c));
-/** True when the link is on a board that takes a posting down once it is filled, so one still there is open. */
-const onOwnBoard = (job: Pick<Job, "ats">): boolean => job.ats === "greenhouse" || job.ats === "lever" || job.ats === "ashby";
+/** True for a posting this search read on the company's own board, which takes it down once it is filled, so it is open. A list's old link to a board says nothing. */
+const onOwnBoard = (job: Pick<Job, "ats" | "source">): boolean => /(?:^|\+)(?:greenhouse|lever|ashby):/.test(job.source) && (job.ats === "greenhouse" || job.ats === "lever" || job.ats === "ashby");
 
 /** Why a posting is out by its title, when its location says no country: "Associate Engineer (Remote in the US)", placed only as "Remote". */
 export function titledElsewhere(job: Pick<Job, "title" | "locations" | "sponsorship">, rights: Profile["workAuthorization"]): string | null {
@@ -133,9 +150,9 @@ export function titledElsewhere(job: Pick<Job, "title" | "locations" | "sponsors
   return named.length ? workRightsReason({ sponsorship: job.sponsorship, locations: named }, rights) : null;
 }
 
-/** How old a posting may be. Close to home there are few, so one the company still shows on its own board counts for longer. */
+/** How old a posting may be. One the company still shows on its own board counts for longer, and longest close to home, where there are few. */
 export function oldestFor(job: Job, homes: string[], asked?: number): number {
-  return asked ?? (onOwnBoard(job) && inHomes(job, homes) ? DISCOVER.home.maxAgeDays : DISCOVER.maxAgeDays);
+  return asked ?? (!onOwnBoard(job) ? DISCOVER.maxAgeDays : inHomes(job, homes) ? DISCOVER.home.maxAgeDays : DISCOVER.ownBoardMaxAgeDays);
 }
 
 /** Whether a board's posting is worth keeping: early-career by its title, or, close to home, by what it asks for. */
@@ -379,8 +396,10 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
   const lately = new Date(now.getTime() - DISCOVER.maxAgeDays * 86_400_000).toISOString();
   const waiting = keepBest(decided, new Set(previous.entries.filter((e) => e.status === "queued" && e.discoveredAt > lately).map((e) => e.job.id)));
   if (waiting) log(`[discover] kept the best matches; ${waiting} weaker ones wait for a later search`);
-  const belowBar = promoteClosest(decided, previous.entries.some((e) => e.status === "queued"));
-  if (belowBar) log(`[discover] nothing cleared the bar; queued the ${belowBar} closest`);
+  const cleared = decided.some((d) => d.fit?.decision === "apply");
+  // A job queued earlier was weighed again with the rest. Only one queued by hand stays without that.
+  const belowBar = promoteClosest(decided, new Set(previous.entries.filter((e) => e.byHand && e.status === "queued").map((e) => e.job.id)));
+  if (belowBar) log(cleared ? `[discover] few cleared the bar; added the ${belowBar} closest` : `[discover] nothing cleared the bar; queued the ${belowBar} closest`);
   const reasons = topReasons(decided);
   const queue = writeDecided(decided, now, began);
 

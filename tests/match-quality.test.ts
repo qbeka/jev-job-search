@@ -66,12 +66,15 @@ describe("looking harder where the lists hold little", () => {
     expect(worthKeeping({ ...j, locations: ["Austin, TX"] }, 2026, ["India"])).toBe(false);
     expect(worthKeeping(job({ title: "Software Engineer Intern" }), 2026, [])).toBe(true);
   });
-  it("allows an older posting only close to home and on the company's own board", () => {
-    expect(oldestFor(job(), ["India"])).toBe(DISCOVER.home.maxAgeDays);
+  it("allows an older posting only when the company's own board still shows it, and longest close to home", () => {
+    const onBoard = { source: "simplify+greenhouse:acme" };
+    expect(oldestFor(job(onBoard), ["India"])).toBe(DISCOVER.home.maxAgeDays);
+    expect(oldestFor(job(onBoard), [])).toBe(DISCOVER.ownBoardMaxAgeDays);
+    expect(oldestFor(job({ ...onBoard, locations: ["Remote"] }), ["India"])).toBe(DISCOVER.ownBoardMaxAgeDays);
+    // A list's link to a board does not say the posting is still up.
+    expect(oldestFor(job({ source: "simplify" }), ["India"])).toBe(DISCOVER.maxAgeDays);
     expect(oldestFor(job({ ats: "other" }), ["India"])).toBe(DISCOVER.maxAgeDays);
-    expect(oldestFor(job({ locations: ["Remote"] }), ["India"])).toBe(DISCOVER.maxAgeDays);
-    expect(oldestFor(job(), [])).toBe(DISCOVER.maxAgeDays);
-    expect(oldestFor(job(), ["India"], 7)).toBe(7);
+    expect(oldestFor(job(onBoard), ["India"], 7)).toBe(7);
   });
   it("asks JobsWithPay for one country by its code", () => {
     expect(jobsWithPayUrl(null, "IN")).toMatch(/country=in/);
