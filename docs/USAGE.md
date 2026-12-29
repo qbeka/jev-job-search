@@ -122,7 +122,7 @@ Before it spends anything, the tool removes jobs that:
 
 - need an account to apply, unless it is a Workday job and you allowed
   accounts (see [ACCOUNTS.md](ACCOUNTS.md))
-- were posted more than 14 days ago
+- were posted more than 14 days ago (60 when the company still shows it on its own board)
 - are not software jobs, by their title
 - have a French title (the tool writes in English only)
 - require a master's degree or a doctorate

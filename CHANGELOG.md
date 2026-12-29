@@ -12,6 +12,11 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- A search leaves at least 15 jobs waiting when it can. When fewer clear the
+  bar, the matches it had left for later join them, then the closest ones,
+  marked as below your usual bar, with at most 6 from one employer.
+- A posting the company still shows on its own board counts for up to 60 days,
+  since a board takes a posting down once it is filled. Fresh ones still rank first.
 - An answer you give for one job is the answer on its form. It goes in above the
   answer memory, JEV's choice and the writer, is read back word for word, and
   leaves the rest of the form as it was. One the form cannot take, or that
@@ -21,7 +26,7 @@ changed for a person using the tool and what changed for a contributor.
   boards with engineering roles in India are polled, a plain title ("Software
   Engineer") counts as early-career when the posting asks for 2 years or fewer, and
   a posting still open on the company's own board counts for up to 90 days. Such a
-  search rates at most 30 new postings; the rest wait for the next one.
+  search rates at most 100 new postings; the rest wait for the next one.
 - One search adds at most its 25 best new matches, and 3 from one employer. The
   rest wait and are weighed again next time, at no cost.
 - A form's open questions are saved with their options (`asks` in the report), a

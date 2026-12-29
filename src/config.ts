@@ -147,6 +147,8 @@ function envCount(name: string, fallback: number, lo = 1, hi = 8): number {
 export const DISCOVER = {
   /** Only postings this fresh are considered. */
   maxAgeDays: 14,
+  /** ...except on a company's own board, which takes a posting down once it is filled: one still there counts for this long. Fresh ones still rank first. */
+  ownBoardMaxAgeDays: 60,
   /** Company boards read ahead of time by a host (JEV_BOARDS_FILE, see sources/boardSnapshot.ts) count for this long. */
   snapshotMaxAgeMs: 12 * 60 * 60_000,
   /** Concurrency for board and description fetches (JEV_FETCH_CONCURRENCY raises it on a machine with bandwidth to spare). */
@@ -165,7 +167,7 @@ export const DISCOVER = {
    * posting still open on the company's own board counts up to `maxAgeDays` old. One search sends JEV at most
    * `maxRated` new postings for them, so reading more does not cost more; the rest wait for the next search.
    */
-  home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 30, jobsWithPayPages: 3, maxCountries: 3 },
+  home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 100, jobsWithPayPages: 3, maxCountries: 3 },
   /** The most new matches one search adds, best first, and the most from one employer. Of matches ranked 40th or lower in a day, almost none were ever sent. */
   newPerSearch: 25,
   newPerCompany: 3,
@@ -183,8 +185,10 @@ export const DISCOVER = {
    * tail of weak matches. The queue is ranked, so the best apply first.
    */
   applyThreshold: 0.3,
-  /** When no job clears applyThreshold, this many of the closest are queued anyway, marked as below the usual bar. */
-  fallbackTop: 10,
+  /** A search leaves at least this many jobs waiting when it can: when fewer clear the bar, the closest ones join them, marked as below it. */
+  enough: 15,
+  /** ...with at most this many from one employer among the ones added. */
+  enoughPerCompany: 6,
   /** ...but never one scoring under this. */
   fallbackMinScore: 0.15,
   /** Link shorteners some lists put in front of every job. Followed by redirect only, to find the real posting. */
