@@ -18,6 +18,7 @@ posting found by three lists is rated once.
 | Lever boards | `api.lever.co/v0/postings/{slug}?mode=json` | Live | Same. |
 | Workable listing | `jobs.workable.com/api/v1/jobs?query=&location=` | Live, one request at a time | Only for India (`DISCOVER.workable`): the site allows few requests, and a 429 ends the read. |
 | Ashby boards | `api.ashbyhq.com/posting-api/job-board/{slug}` | Live | Same. Includes `descriptionPlain`. |
+| Landed | Public `jobs.json` files for tech internships, summer 2027 AI internships and new grad and entry-level tech jobs | Refreshed every two days | Links open a Landed role page with a link to the employer form. Repeated Landed links collapse across lists. A direct employer URL can still appear separately. |
 | Your tracking sheet | CSV files in `data/imports/` with at least Company and Job Link columns | When you export it | Rows already marked applied are ignored. |
 
 Board polling matters because the lists lag by a day or two and the user

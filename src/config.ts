@@ -220,6 +220,11 @@ export const DISCOVER = {
   },
   /** Sources that are read from GitHub. Each entry names the raw file and its parser. */
   sources: {
+    landed: [
+      "https://raw.githubusercontent.com/landedjobs/tech-internships/HEAD/jobs.json",
+      "https://raw.githubusercontent.com/landedjobs/summer-2027-ai-internships/HEAD/jobs.json",
+      "https://raw.githubusercontent.com/landedjobs/new-grad-and-entry-level-tech-jobs/HEAD/jobs.json",
+    ],
     simplifyInternships:
       "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json",
     simplifyNewGrad:
@@ -235,6 +240,8 @@ export const DISCOVER = {
   },
   /** Pages of 40 jobs read from JobsWithPay in one search. */
   jobsWithPayPages: 15,
+  landedOrigin: "https://www.landed.jobs",
+  landedCacheMs: 6 * 60 * 60_000,
 } as const;
 
 /**

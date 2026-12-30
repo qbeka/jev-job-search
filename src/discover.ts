@@ -32,6 +32,7 @@ import { KeyedCache } from "./util/cache.js";
 import { boardKey, fetchBoard, loadSnapshot, takeSnapshot, type BoardSnapshot } from "./sources/boardSnapshot.js";
 import { boardsFromJobs, COUNTRY_SEED_BOARDS, GLOBAL_SEED_BOARDS, SEED_BOARDS, workableListings, type Board } from "./sources/companies.js";
 import { fetchReadmeSources } from "./sources/githubReadme.js";
+import { fetchLanded } from "./sources/landed.js";
 import { fetchSimplify } from "./sources/simplify.js";
 import { fetchJobsWithPay } from "./sources/jobswithpay.js";
 import { importSheet } from "./sources/sheetImport.js";
@@ -188,19 +189,20 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
   const jobs: Job[] = [];
   const homes = opts.homes ?? [];
 
-  const [simplify, readmes, jobsWithPay] = await Promise.all([
+  const [simplify, readmes, landed, jobsWithPay] = await Promise.all([
     fetchSimplify().catch((e) => {
       log(`[sources] simplify failed: ${String(e)}`);
       return [] as Job[];
     }),
     fetchReadmeSources(),
+    fetchLanded(log),
     fetchJobsWithPay(opts.listings ?? homes.map((c) => COUNTRIES[c]!.code)).catch((e) => {
       log(`[sources] jobswithpay failed: ${String(e)}`);
       return [] as Job[];
     }),
   ]);
-  log(`[sources] simplify ${simplify.length}, github lists ${readmes.length}, jobswithpay ${jobsWithPay.length}`);
-  jobs.push(...simplify, ...readmes, ...jobsWithPay);
+  log(`[sources] simplify ${simplify.length}, github lists ${readmes.length}, landed ${landed.length}, jobswithpay ${jobsWithPay.length}`);
+  jobs.push(...simplify, ...readmes, ...landed, ...jobsWithPay);
   // Before boards are worked out from the links: a short link hides which board a job is on.
   if (opts.boards !== false) await resolveShortLinks(jobs, { log });
 

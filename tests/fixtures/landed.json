@@ -1,0 +1,28 @@
+[
+  {
+    "dedupeKey": "job:db67041c-0b7c-4061-8f14-1c70182844de",
+    "companyId": "company_1d389f00061ffe3b0d2ed8bc539b8828",
+    "company": "Xpansiv",
+    "companyDomain": "xpansiv.com",
+    "role": "DevOps Intern (February- April 2027)",
+    "applyUrl": "https://www.landed.jobs/jobs/db67041c-0b7c-4061-8f14-1c70182844de?utm_source=github&utm_medium=referral&utm_campaign=github-tech-internships&utm_content=job%3Adb67041c-0b7c-4061-8f14-1c70182844de",
+    "location": "New York City, NY",
+    "locations": [
+      "New York City, NY"
+    ],
+    "remote": "hybrid",
+    "region": "us",
+    "family": "software_engineering",
+    "level": "intern",
+    "skills": [
+      "CI/CD",
+      "Python"
+    ],
+    "posted": "2026-12-28T21:31:29.438Z",
+    "companyTier": "A",
+    "companyBadges": [
+      "TrueUp ClimateTech 50",
+      "$2B valuation"
+    ]
+  }
+]
