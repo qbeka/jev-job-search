@@ -25,6 +25,46 @@ wants the freshest postings. On one run, boards contributed about 2,000
 early-career postings on top of the lists, of which a few hundred were
 new.
 
+## Review US roles before importing them
+
+The [Jobs API](https://thejobsapi.com/) offers a free daily feed of 500 US
+postings without a key. To try the sheet importer, run this with Python 3
+outside `data/imports/`. Change the title filter to suit your search.
+The script creates a new file and leaves existing files alone.
+
+```python
+import csv
+import json
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+params = {"limit": 100}
+seen = set()
+with open("roles.csv", "x", newline="", encoding="utf-8") as output:
+    rows = csv.writer(output)
+    rows.writerow(["Company", "Title", "Location", "Job Link"])
+    for _ in range(5):
+        url = "https://api.thejobsapi.com/v1/demo/jobs?" + urlencode(params)
+        with urlopen(url, timeout=20) as response:
+            page = json.load(response)
+        for job in page["jobs"]:
+            if "engineer" not in job["title"].casefold():
+                continue
+            link = job["url"]
+            if not link.startswith("https://") or link in seen:
+                continue
+            seen.add(link)
+            places = [p["label"] for p in job["locations"] if p.get("label")]
+            rows.writerow([job["organization"], job["title"], "; ".join(places), link])
+        if not page.get("next_cursor"):
+            break
+        params["cursor"] = page["next_cursor"]
+```
+
+Review `roles.csv` in a text editor, check the employer links and keep only
+roles you want Jev to consider. Move the edited file into `data/imports/`
+before your next search. The sheet importer treats the posting date as unknown.
+
 ## Descriptions
 
 The rating needs the posting text. `src/jobs/describe.ts` gets it from the
