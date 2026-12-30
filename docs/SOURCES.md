@@ -16,6 +16,7 @@ posting found by three lists is rated once.
 | JobsWithPay | Public search API `jobswithpay.com/api/v1/jobs/search` (no key), intern and entry-level tech jobs, 40 a page, up to 15 pages, plus up to 3 pages for each country you may work in outside the United States | Each job is read from the company's own board and checked every day | Keeps `apply_url`, the posting on the company board, so a job dedupes with the lists and the board polling. `visa_sponsor` feeds the sponsorship pre-filter. |
 | Greenhouse boards | `boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true` | Live | Polled for every company the lists mention plus the seed list in `src/sources/companies.ts`. Full description included. |
 | Lever boards | `api.lever.co/v0/postings/{slug}?mode=json` | Live | Same. |
+| Workable listing | `jobs.workable.com/api/v1/jobs?query=&location=` | Live, one request at a time | Only for India, the United Kingdom and Nigeria (`DISCOVER.workable`). |
 | Ashby boards | `api.ashbyhq.com/posting-api/job-board/{slug}` | Live | Same. Includes `descriptionPlain`. |
 | Your tracking sheet | CSV files in `data/imports/` with at least Company and Job Link columns | When you export it | Rows already marked applied are ignored. |
 

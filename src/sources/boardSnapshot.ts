@@ -12,13 +12,14 @@ import { fetchAshbyBoard } from "./ats/ashby.js";
 import { fetchGreenhouseBoard } from "./ats/greenhouse.js";
 import { fetchLeverBoard } from "./ats/lever.js";
 import type { Board } from "./companies.js";
+import { fetchWorkable } from "./workable.js";
 
 export type BoardSnapshot = { at: number; boards: Record<string, Job[]> };
 
 export const boardKey = (b: Pick<Board, "ats" | "slug">): string => `${b.ats}:${b.slug.toLowerCase()}`;
 
 export const fetchBoard = (b: Board): Promise<Job[]> =>
-  b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company) : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company) : fetchAshbyBoard(b.slug, b.company);
+  b.ats === "workable" ? fetchWorkable(b.slug) : b.ats === "greenhouse" ? fetchGreenhouseBoard(b.slug, b.company) : b.ats === "lever" ? fetchLeverBoard(b.slug, b.company) : fetchAshbyBoard(b.slug, b.company);
 
 /** A board that is gone is kept as empty. */
 const gone = (e: unknown): boolean => e instanceof HttpError && (e.status === 404 || e.status === 410);

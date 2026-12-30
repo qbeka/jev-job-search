@@ -208,11 +208,16 @@ export const DISCOVER = {
   accountWalledHosts: ["eightfold.ai", "careers.microsoft.com", "jobs.intuit.com", "jobs.ea.com", "ycombinator.com", "workatastartup.com", "ultipro.com", "rec.pro.ukg.net"],
   /** Job boards whose forms the page scripts cannot read yet. Their jobs are skipped with that reason. */
   unreadableAts: ["smartrecruiters"],
-  /**
-   * Careers sites whose forms the page scripts cannot fill yet, by hostname. Workable's name fields do not take a
-   * typed value: 38 of 41 hosted fills there ended held with "Needs: First name, Last name".
-   */
-  unreadableHosts: ["workable.com"],
+  /** Careers sites whose forms the page scripts cannot fill yet, by hostname. */
+  unreadableHosts: [] as string[],
+  /** Workable's listing, searched for people who may work in one of these countries. It answers 429 to quick reading, so this stays slow. */
+  workable: {
+    listing: "https://jobs.workable.com/api/v1/jobs",
+    countries: ["India", "United Kingdom", "Nigeria"],
+    queries: ["software engineer", "developer", "data engineer", "devops"],
+    pages: 4,
+    pauseMs: 3_000,
+  },
   /** Sources that are read from GitHub. Each entry names the raw file and its parser. */
   sources: {
     simplifyInternships:

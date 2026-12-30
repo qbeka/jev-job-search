@@ -30,7 +30,7 @@ import { usStatus, type Profile } from "./profile/schema.js";
 import type { Answer } from "./jev/types.js";
 import { KeyedCache } from "./util/cache.js";
 import { boardKey, fetchBoard, loadSnapshot, takeSnapshot, type BoardSnapshot } from "./sources/boardSnapshot.js";
-import { boardsFromJobs, COUNTRY_SEED_BOARDS, GLOBAL_SEED_BOARDS, SEED_BOARDS, type Board } from "./sources/companies.js";
+import { boardsFromJobs, COUNTRY_SEED_BOARDS, GLOBAL_SEED_BOARDS, SEED_BOARDS, workableListings, type Board } from "./sources/companies.js";
 import { fetchReadmeSources } from "./sources/githubReadme.js";
 import { fetchSimplify } from "./sources/simplify.js";
 import { fetchJobsWithPay } from "./sources/jobswithpay.js";
@@ -143,7 +143,7 @@ export function homeCountries(rights: Pick<Profile["workAuthorization"], "author
 /** True for a posting that names one of the countries. */
 const inHomes = (job: Pick<Job, "locations">, homes: string[]): boolean => homes.length > 0 && postingCountries(job.locations).countries.some((c) => homes.includes(c));
 /** True for a posting this search read on the company's own board, which takes it down once it is filled, so it is open. A list's old link to a board says nothing. */
-const onOwnBoard = (job: Pick<Job, "ats" | "source">): boolean => /(?:^|\+)(?:greenhouse|lever|ashby):/.test(job.source) && (job.ats === "greenhouse" || job.ats === "lever" || job.ats === "ashby");
+const onOwnBoard = (job: Pick<Job, "ats" | "source">): boolean => (/(?:^|\+)(?:greenhouse|lever|ashby):/.test(job.source) && (job.ats === "greenhouse" || job.ats === "lever" || job.ats === "ashby")) || /(?:^|\+)workable:/.test(job.source);
 
 /** Why a posting is out by its title, when its location says no country: "Associate Engineer (Remote in the US)", placed only as "Remote". */
 export function titledElsewhere(job: Pick<Job, "title" | "locations" | "sponsorship">, rights: Profile["workAuthorization"]): string | null {
@@ -217,7 +217,7 @@ export async function collectJobs(opts: DiscoverOptions = {}): Promise<Job[]> {
   }
 
   if (opts.boards !== false) {
-    const boards = boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...homes.flatMap((c) => COUNTRY_SEED_BOARDS[c] ?? [])]);
+    const boards = boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...homes.flatMap((c) => COUNTRY_SEED_BOARDS[c] ?? []), ...workableListings(homes)]);
     log(`[sources] polling ${boards.length} company boards`);
     // Each board's postings are filtered the moment they arrive, so only the early-career ones stay in memory.
     // Holding every board's full list (descriptions and all) until the last one returned needed over 500 MB.
@@ -247,7 +247,7 @@ export async function readBoardsAhead(): Promise<BoardSnapshot> {
   const [simplify, readmes, jobsWithPay] = await Promise.all([fetchSimplify().catch(() => [] as Job[]), fetchReadmeSources(), fetchJobsWithPay([]).catch(() => [] as Job[])]);
   const jobs = [...simplify, ...readmes, ...jobsWithPay];
   await resolveShortLinks(jobs, {});
-  return takeSnapshot(boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...Object.values(COUNTRY_SEED_BOARDS).flat()]), worthKeepingForSomeone);
+  return takeSnapshot(boardsFromJobs(jobs, [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS, ...Object.values(COUNTRY_SEED_BOARDS).flat(), ...workableListings()]), worthKeepingForSomeone);
 }
 
 /** What a search decided about one posting. */
