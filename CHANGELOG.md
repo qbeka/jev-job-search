@@ -12,6 +12,8 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- The search summary says why postings that were rated did not make it, apart
+  from the ones turned down unread (`ratedReasons`).
 - 367 more company boards with early-career postings outside the United States
   and Canada or remote from anywhere, most of them in Europe, India and Singapore.
 - A search leaves at least 15 jobs waiting when it can. When fewer clear the
