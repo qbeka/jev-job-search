@@ -8,7 +8,7 @@ import type { JevClient } from "../jev/client.js";
 import { choice, noul, score, scoreToUnit } from "../jev/questions.js";
 import type { Answer, ChoiceAnswer, NoulAnswer, Questions, ScoreAnswer } from "../jev/types.js";
 import { monthYearWords, sponsorshipLater, usStatus, type Profile } from "../profile/schema.js";
-import { locationTier, type LocationTier } from "./hardFilters.js";
+import { locationTier, NON_SOFTWARE_TITLE, type LocationTier } from "./hardFilters.js";
 import { ageDays, type Job } from "./normalize.js";
 import { hashOf, type KeyedCache } from "../util/cache.js";
 import { LEVEL_WORDS, levelRefusedByTitle, placeMultiplier, wantsOf, type Level, type Wants } from "./wants.js";
@@ -146,6 +146,9 @@ export async function rateJob(jev: JevClient, job: Job, profile: Profile, now = 
   return scoreFromAnswers(job, answers, now, usStatus(profile), wantsOf(profile));
 }
 
+/** Work next to software engineering, by title. Plain "automation" and "test" engineers are as often in a factory. */
+const NEAR_SOFTWARE = /\b(?:devops|dataops|sdet|sre|(?:data|cloud|platform|infrastructure|site reliability|machine learning|ml|ai|qa|(?:qa|test) automation) engineer)\b/i;
+
 const NO_WANTS: Wants = { levels: [], places: [], remote: "open", relocate: true, areas: [] };
 
 export function scoreFromAnswers(job: Job, answers: Record<string, Answer>, now = new Date(), us: { authorized: boolean; citizen: boolean } = { authorized: false, citizen: false }, wants: Wants = NO_WANTS): FitResult {
@@ -159,7 +162,9 @@ export function scoreFromAnswers(job: Job, answers: Record<string, Answer>, now 
   const tier: LocationTier = codeTier !== "unclear" ? codeTier : (c("location_tier").choice as LocationTier);
 
   let skipReason: string | null = null;
-  if (n("is_software_role") < 0.5) skipReason = "not a software role";
+  // Test automation, DevOps and data engineering are close to it: such a job is one of the closest, never a match of its own.
+  const near = n("is_software_role") < 0.5 && NEAR_SOFTWARE.test(job.title) && !NON_SOFTWARE_TITLE.test(job.title);
+  if (n("is_software_role") < 0.5 && !near) skipReason = "not a software role";
   else if (c("level").choice === "experienced" && c("level").confidence >= 0.6) skipReason = "requires professional experience";
   else if (n("is_unpaid") > 0.7) skipReason = "unpaid";
   else if (n("needs_advanced_degree") > 0.7) skipReason = "advanced degree required";
@@ -199,11 +204,13 @@ export function scoreFromAnswers(job: Job, answers: Record<string, Answer>, now 
   const recency = age === null ? 0.85 : 1 - (1 - RECENCY_FLOOR) * Math.min(1, age / DISCOVER.maxAgeDays);
   // The candidate may still apply, so a graduation window that excludes them lowers the rank instead of dropping the job.
   const gradExcluded = n("graduation_excluded") > 0.7;
-  const scoreValue = Math.round(base * placeMultiplier(job, tier, wants) * recency * (gradExcluded ? GRADUATION_MISMATCH_MULTIPLIER : 1) * (offArea ? WANTS.areaMismatchMultiplier : 1) * 1000) / 1000;
+  const full = Math.round(base * placeMultiplier(job, tier, wants) * recency * (gradExcluded ? GRADUATION_MISMATCH_MULTIPLIER : 1) * (offArea ? WANTS.areaMismatchMultiplier : 1) * 1000) / 1000;
+  const scoreValue = near ? Math.min(full, Math.round((DISCOVER.applyThreshold - 0.01) * 1000) / 1000) : full;
 
   if (c("work_auth").choice === "us_sponsors" && !us.authorized) reasons.push("US role, sponsorship offered");
   if (c("work_auth").choice === "unclear" && tier === "us" && !us.authorized) reasons.push("US role, sponsorship not stated");
   if (gradExcluded) reasons.push("asks for a different graduation date");
+  if (near) reasons.push("close to software engineering");
   if (offArea) reasons.push("outside the areas you picked");
   if (n("returning_student_required") > 0.6) reasons.push("may require returning to school after the term");
   if (n("interview_practical") > 0.6) reasons.push("practical interview process");

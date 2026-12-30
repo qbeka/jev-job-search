@@ -117,6 +117,23 @@ describe("scoreFromAnswers", () => {
     expect(scoreFromAnswers(job({ locations: ["SF"] }), answers({ work_auth: { choice: "us_citizenship_required", confidence: 0.8 } }), now, { authorized: true, citizen: true }).skipReason).toBeNull();
     expect(scoreFromAnswers(job(), answers({ requires_references: { noul: 0.95 } }), now).skipReason).toMatch(/references/);
   });
+  it("keeps test automation, DevOps and data engineering as closest matches, never as matches of their own", () => {
+    const no = { is_software_role: { noul: 0.2 } };
+    for (const title of ["QA Automation Engineer", "DevOps Engineer", "Data Engineer I", "SDET"]) {
+      const fit = scoreFromAnswers(job({ title }), answers(no), now);
+      expect(fit.decision).toBe("below_threshold");
+      expect(fit.score).toBeLessThan(DISCOVER.applyThreshold);
+    }
+    for (const title of ["Software Engineer", "Automation Engineer", "Full-Stack Marketer", "Mechanical Test Automation Engineer"]) {
+      expect(scoreFromAnswers(job({ title }), answers(no), now).skipReason).toBe("not a software role");
+    }
+    expect(scoreFromAnswers(job({ title: "DevOps Engineer" }), answers({ ...no, level: { choice: "experienced", confidence: 0.9 } }), now).skipReason).toMatch(/experience/);
+    expect(scoreFromAnswers(job({ title: "DevOps Engineer" }), answers(), now).decision).toBe("apply");
+  });
+  it("turns down plain non-software titles without reading them, and keeps software ones that name a market or tax", () => {
+    for (const title of ["Tax Trainee", "Junior Brand Manager", "Junior ASM - AM - QR", "Junior HVAC Engineer"]) expect(preFilter(job({ title }), now)).toMatch(/not a software role/);
+    for (const title of ["Data Engineer, Market Data", "Software Engineer, Tax"]) expect(preFilter(job({ title }), now)).toBeNull();
+  });
   it("only trusts the account signal when the ATS is unknown", () => {
     expect(scoreFromAnswers(job({ ats: "greenhouse" }), answers({ needs_account: { noul: 0.95 } }), now).skipReason).toBeNull();
     expect(scoreFromAnswers(job({ ats: "other" }), answers({ needs_account: { noul: 0.95 } }), now).skipReason).toMatch(/account/);

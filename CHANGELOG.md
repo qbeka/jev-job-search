@@ -12,6 +12,9 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- Test automation, DevOps and data engineering jobs that a rating called not
+  quite software are kept as the closest matches, below the bar, for a search
+  that found few.
 - The search summary says why postings that were rated did not make it, apart
   from the ones turned down unread (`ratedReasons`).
 - 367 more company boards with early-career postings outside the United States
@@ -30,7 +33,7 @@ changed for a person using the tool and what changed for a contributor.
   boards with engineering roles in India are polled, a plain title ("Software
   Engineer") counts as early-career when the posting asks for 2 years or fewer, and
   a posting still open on the company's own board counts for up to 90 days. Such a
-  search rates at most 100 new postings; the rest wait for the next one.
+  search rates at most 200 new postings; the rest wait for the next one.
 - One search adds at most its 25 best new matches, and 3 from one employer. The
   rest wait and are weighed again next time, at no cost.
 - A form's open questions are saved with their options (`asks` in the report), a

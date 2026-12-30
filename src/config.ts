@@ -167,7 +167,7 @@ export const DISCOVER = {
    * posting still open on the company's own board counts up to `maxAgeDays` old. One search sends JEV at most
    * `maxRated` new postings for them, so reading more does not cost more; the rest wait for the next search.
    */
-  home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 100, jobsWithPayPages: 3, maxCountries: 3 },
+  home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 200, jobsWithPayPages: 3, maxCountries: 3 },
   /** The most new matches one search adds, best first, and the most from one employer. Of matches ranked 40th or lower in a day, almost none were ever sent. */
   newPerSearch: 25,
   newPerCompany: 3,
