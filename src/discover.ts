@@ -76,6 +76,8 @@ export type DiscoverSummary = {
   belowBar: number;
   /** The most common reasons jobs were left out, in plain words, most common first. */
   topReasons: { reason: string; count: number }[];
+  /** Why postings that were rated did not make it, most common first. */
+  ratedReasons: { reason: string; count: number }[];
 };
 
 export const BELOW_BAR = "below your usual bar: one of the closest matches this search found";
@@ -416,6 +418,8 @@ export async function discover(profile: Profile, jev: JevClient, opts: DiscoverO
     jevCalls: jev.usage.calls,
     belowBar,
     topReasons: reasons,
+    // The ones JEV read, apart: beside thousands turned down unread, their reasons never made the top.
+    ratedReasons: topReasons(decided.filter((d) => d.fit), 5),
   };
   return { queue, summary };
 }
