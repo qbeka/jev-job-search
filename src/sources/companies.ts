@@ -5,12 +5,14 @@
  * remote early-career software roles. Polling the board catches postings the
  * lists have not picked up yet, which is where the freshest ones are.
  */
+import { DISCOVER } from "../config.js";
 import { greenhouseSlug } from "./ats/greenhouse.js";
 import { leverSlug } from "./ats/lever.js";
 import { ashbySlug } from "./ats/ashby.js";
 import type { Job } from "../jobs/normalize.js";
 
-export type Board = { ats: "greenhouse" | "lever" | "ashby"; slug: string; company: string };
+/** A company's board, or a country's listing on Workable (the slug is the country). */
+export type Board = { ats: "greenhouse" | "lever" | "ashby" | "workable"; slug: string; company: string };
 
 /** Boards polled on every discover run regardless of what the lists mention. */
 export const SEED_BOARDS: Board[] = [
@@ -907,6 +909,10 @@ export const COUNTRY_SEED_BOARDS: Record<string, Board[]> = {
     { ats: "lever", slug: "zopa", company: "Zopa" },
   ],
 };
+
+/** Workable's listings for these countries, where it is read. */
+export const workableListings = (countries: readonly string[] = DISCOVER.workable.countries): Board[] =>
+  DISCOVER.workable.countries.filter((c) => countries.includes(c)).map((c) => ({ ats: "workable", slug: c, company: "" }));
 
 export function boardsFromJobs(jobs: Job[], seeds: Board[] = [...SEED_BOARDS, ...GLOBAL_SEED_BOARDS]): Board[] {
   const map = new Map<string, Board>();
