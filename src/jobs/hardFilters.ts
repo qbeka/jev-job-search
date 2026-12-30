@@ -8,8 +8,8 @@ import { ageDays, hostIs, type Job } from "./normalize.js";
 import { isWalled } from "./walled.js";
 import { isSeniorTitle } from "./early.js";
 
-const NON_SOFTWARE_TITLE =
-  /\b(hardware|mechanical|electrical|civil|chemical|aerospace|manufacturing|industrial|process|structural|rf|asic|fpga|pcb|silicon|analog|mixed[- ]signal|product manager|program manager|project manager|technical program|product design|ux|ui designer|graphic|marketing|sales|business growth|business development|talent acquisition|activation manager|customer (?:support|success|service|experience)|cad|recruit|finance intern|accounting|legal|hr |human resources|supply chain|operations analyst|business analyst|data scientist|data science|data analyst|quant|trading|research scientist|phd|postdoc|technician|physical|optics|photonics|materials|biomed|clinical|nurse|teacher)\b/i;
+export const NON_SOFTWARE_TITLE =
+  /\b(hardware|mechanical|electrical|civil|chemical|aerospace|manufacturing|industrial|process|structural|rf|asic|fpga|pcb|silicon|analog|mixed[- ]signal|product manager|program manager|project manager|technical program|product design|ux|ui designer|graphic|marketing|sales|business growth|business development|talent acquisition|activation manager|customer (?:support|success|service|experience)|cad|recruit|finance intern|accounting|legal|hr |human resources|supply chain|operations analyst|business analyst|data scientist|data science|data analyst|quant|trading|research scientist|phd|postdoc|technician|physical|optics|photonics|materials|biomed|clinical|nurse|teacher|hvac|brand manager|asm\W+am|client servicing|people partner|tax trainee|marketer)\b/i;
 
 /** A title that matches NON_SOFTWARE_TITLE is rescued when it also says one of these. */
 const SOFTWARE_TITLE = /software|developer|programm|full[- ]stack|backend|frontend|front[- ]end|back[- ]end|\bswe\b|web engineer|mobile engineer|platform engineer/i;
