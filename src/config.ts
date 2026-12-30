@@ -213,10 +213,10 @@ export const DISCOVER = {
   /** Workable's listing, searched for people who may work in one of these countries. It answers 429 to quick reading, so this stays slow. */
   workable: {
     listing: "https://jobs.workable.com/api/v1/jobs",
-    countries: ["India", "United Kingdom", "Nigeria"],
-    queries: ["software engineer", "developer", "data engineer", "devops"],
+    countries: ["India"] as string[],
+    queries: ["junior developer", "software engineer", "developer", "data engineer"],
     pages: 4,
-    pauseMs: 3_000,
+    pauseMs: 8_000,
   },
   /** Sources that are read from GitHub. Each entry names the raw file and its parser. */
   sources: {

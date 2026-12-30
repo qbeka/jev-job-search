@@ -13,7 +13,7 @@ changed for a person using the tool and what changed for a contributor.
 
 ### Added
 - Workable's public job listing is searched for people who may work in India,
-  the United Kingdom or Nigeria, one page at a time, and jobs on Workable are no
+  one page at a time, and jobs on Workable are no
   longer skipped: their forms fill once the cookie banner over them is answered.
 - Test automation, DevOps and data engineering jobs that a rating called not
   quite software are kept as the closest matches, below the bar, for a search
