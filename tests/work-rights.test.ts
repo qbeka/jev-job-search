@@ -30,6 +30,13 @@ const answer = (label: string, p: Profile, j: Job, form: { label: string; sectio
 
 /** Question, where the posting is, and the true answer for each of the five: Y, N, or ? when it must be asked. */
 const TABLE: [string, string, string][] = [
+  // As production forms wrote them, December 2026
+  ["Do you currently, or will you in the future, require visa sponsorship to work in the country where this position is based?", "IN - Bangalore, India | Bangalore", "NYNYN"],
+  ["Will you now or in the future require sponsorship for employment visa status (e.g. H1B visa status)?", "India | Bengaluru, Karnataka, India", "NYNYN"],
+  ["Will you now or in the future require \"sponsorship for an immigration-related employment benefit?\"", "New York City, NY", "YYYNN"],
+  ["Will you now or in the future require sponsorship for an employment-authorizing status or visa?", "Chicago, IL", "YYYNN"],
+  ["Are you legally eligible to work in the United States today and in the future?", "San Mateo, California, United States", "NN?Y?"],
+  ["Are you legally authorized to work in the country in which this role is based?", "Update per job | Waltham, Massachusetts, United States", "NNYYY"],
   // Being authorized
   ["Are you legally authorized to work in the United States?", "Dallas, TX", "NNYYY"],
   ["Are you authorized to work lawfully in the United States for Acme?", "SF", "NNYYY"],

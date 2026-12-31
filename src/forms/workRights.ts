@@ -245,6 +245,12 @@ function readOne(c: string): Reading | null {
     if (nots && !(nots === 1 && /\bno restrictions?\b|\bwithout (?:any )?(?:restrictions?|limitations?)\b/i.test(c))) return HOLD;
     const lasting = LASTING.test(c);
     const unlimited = NO_LIMITS.test(c);
+    // "Eligible to work today and in the future": a citizen always is, and someone with no right today is not.
+    const always = /,?\s*\b(?:today|now|currently) and (?:in|into) the future\b/i;
+    if (always.test(c) && !sponsor) {
+      const today = readOne(c.replace(always, ""));
+      return today ? (f) => (today(f) === "No" || (today(f) === "Yes" && f.citizen) ? today(f) : null) : HOLD;
+    }
     // A sponsor named beside being authorized, in a way none of the readings above knows, or a right still to be had.
     if (sponsor || OBTAIN.test(c) || FUTURE_WORDS.test(c) || !saidOf(c, may.index)) return HOLD;
     // "Work authorization issues", "authorized to work on classified projects": about something else.
@@ -358,6 +364,10 @@ const tidyText = (s: string) => s
   .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ")
   .replace(/\bU\.\s?S\.\s?C\b\.?/g, "USC").replace(/\bU\.\s?S\.\s?A\.?/g, "USA").replace(/\bU\.\s?S\.(?=\W|$)/g, "US").replace(/\bU\.\s?S\b/g, "US").replace(/\bU\.\s?K\.?(?=\W|$)/g, "UK").replace(/\bE\.\s?U\.?(?=\W|$)/g, "EU")
   .replace(/\b(?:an|any|another) (?:EU|EEA|European Union)(?:\/EEA)? (?:member )?(?:state|country)\b/gi, "the EU")
+  // The words American law uses for a sponsor and for a visa.
+  .replace(/"?\bsponsorship for an immigration-related employment benefit(\??)"?/gi, "visa sponsorship$1")
+  .replace(/\ban employment-authori[sz]ing (?:immigration )?(?:status or visa|visa or status|visa|status)\b/gi, "a work visa")
+  .replace(/\bUK ?(?:\/|or|and) ?ROI\b/g, "UK/Ireland")
   .replace(/\b(e\.g|i\.e|etc|sec|vs|incl|approx)\./gi, "$1").replace(/\s*&\s*/g, " and ")
   .trim();
 
@@ -511,11 +521,14 @@ export type Places = { countries: string[]; regions: string[][]; any: boolean; /
 const nowhere: Places = { countries: [], regions: [], any: false };
 const union = (...lists: string[][]) => [...new Set(lists.flat())];
 
+/** What a posting says of the offices its days are worked in: "our Toronto office". */
+const officeDays = (job: Job): string[] => [...(job.description ?? "").matchAll(/\b(?:days?(?:\s*(?:\/|a|per)\s*week)?|on-?\s?site|in[- ]office|in[- ]person|hybrid)\b[^.;\n]{0,30}?\b(?:in|at|from|out of)\b([^.;\n]{0,60})/gi)].map((m) => m[1]!).filter((s) => /\boffices?\b|\bHQ\b|headquarter/i.test(s));
+const inAmerica = (s: string): boolean => US_CITY.test(s) || countriesNamed(s).includes("United States");
 /** A posting that says its days are worked in the office of a city its location names: "5 days/week in our Toronto office". */
 function worksWhereListed(job: Job): boolean {
-  const said = [...(job.description ?? "").matchAll(/\b(?:days?(?:\s*(?:\/|a|per)\s*week)?|on-?\s?site|in[- ]office|in[- ]person|hybrid)\b[^.;\n]{0,30}?\b(?:in|at|from|out of)\b([^.;\n]{0,60})/gi)].map((m) => m[1]!).filter((s) => /\boffices?\b|\bHQ\b|headquarter/i.test(s));
+  const said = officeDays(job);
   const cities = job.locations.map((l) => l.split(/[,|(]/)[0]!.trim()).filter((c) => c.length > 2 && !/remote/i.test(c));
-  return said.length > 0 && cities.length > 0 && said.every((s) => cities.some((c) => s.toLowerCase().includes(c.toLowerCase())) && !US_CITY.test(s) && !countriesNamed(s).includes("United States"));
+  return said.length > 0 && cities.length > 0 && said.every((s) => cities.some((c) => s.toLowerCase().includes(c.toLowerCase())) && !inAmerica(s));
 }
 
 /** What the posting says about where the job is. */
@@ -537,7 +550,10 @@ function placesOfPosting(asked: string, job: Job, form: FormFields): Places {
     if (required.some((c) => !all.includes(c))) all = union(all, required);
     // A visa only the United States gives, on a posting that places the job elsewhere but speaks of the United States too,
     // unless it says outright that the work is done in the office its location names.
-    if (US_PAPERS.test(asked) && !all.includes("United States") && !worksWhereListed(job) && (!job.description || countriesNamed(job.description).includes("United States") || US_CITY.test(job.description))) all = union(all, ["United States"]);
+    // Named only as an example ("e.g. H1B") on a posting whose location names its one country, it says nothing of the place,
+    // unless the posting has its days worked in an American office.
+    const example = all.length === 1 && !officeDays(job).some(inAmerica) && job.locations.some((l) => countriesNamed(l).includes(all[0]!)) && !US_PAPERS.test(asked.replace(/[([]\s*(?:e\.?g\b|for example|such as|like)[^)\]]*[)\]]/gi, " "));
+    if (US_PAPERS.test(asked) && !example && !all.includes("United States") && !worksWhereListed(job) && (!job.description || countriesNamed(job.description).includes("United States") || US_CITY.test(job.description))) all = union(all, ["United States"]);
     return { countries: all, regions, any: false };
   }
   if (regions.length) return { countries: [], regions, any: false };

@@ -275,6 +275,10 @@ function bareCodes(codes: string[]): string[] {
  */
 export function countriesIn(location: string): string[] {
   // "ca, us", and "US CA": codes, whichever way they are written.
+  // "IN - Bangalore, India": the country's code stands before a place that is in that country, so it is not Indiana. "IN - Indianapolis" is.
+  const led = /^\s*([A-Z]{2})\s[-\u2013\u2014]\s+(.+)$/.exec(location);
+  const after = led ? countriesIn(led[2]!) : [];
+  if (led && (after.some((c) => COUNTRIES[c]?.code === led[1]) || (US_STATE_CODE.has(led[1]!) && after.join() === "United States"))) return after;
   const codes = location.trim().split(/[\s,]+/);
   const coded = codes.length > 1 && codes.every((c) => /^[a-z]{2}$/i.test(c)) && (location.includes(",") || codes.every((c) => /^(?:US|CA)$/.test(c)));
   const tidy = (coded ? codes.join(", ").toUpperCase() : location)
@@ -289,6 +293,8 @@ export function countriesIn(location: string): string[] {
     .replace(/\b(bosnia|trinidad) (?:and|&) \w+/gi, "$1")
     .replace(/\bUS-([A-Z]{2})\b(?!-)/g, (all: string, code: string) => (US_STATE_CODE.has(code) ? "USA" : all))
     // Workday writes the country first: "US-CA-San Francisco", "IND-Bangalore".
+    // "PL-Warsaw-Lixa C": what follows the city is a building, unless it is a place itself.
+    .replace(/^(\s*[A-Z]{2,3}-(?:[A-Z]{2}-)?\p{Lu}[\p{L} ]+)-([\p{L}\p{N} ]+)$/u, (all: string, place: string, rest: string) => (pieceOf(rest).kind === "other" ? place : all))
     .replace(/(^|[\s(])([A-Z]{2,3})-(?=[A-Z])((?:[A-Z]{2}-)?)([\p{L} ]+)/gu, (_, lead: string, country: string, region: string, city: string) => `${lead}${city}, ${region.replace("-", ", ")}${country}`);
   const found = new Set<string>();
   // Places set apart by anything but a comma are apart; inside one, a comma leads from the narrower to the wider.
@@ -439,7 +445,7 @@ export function countriesOfCity(locations: string[], description: string | undef
 /** True for a location that names a place this cannot put in a country ("Groningen Zuid"), as opposed to "HQ" or "Remote". */
 export const unreadPlace = (location: string): boolean => {
   const words = location.trim();
-  return /^\p{Lu}\p{Ll}/u.test(words) && !OFFICE_WORDS.test(words) && !/\b(?:remote|hybrid|office|hq|headquarters|anywhere|worldwide|global|flexible|site|onsite|location|virtual|home|region\w*|multiple|various)\b/i.test(words) && !countriesIn(words).length && !regionsNamed(words).length;
+  return /^\p{Lu}\p{Ll}/u.test(words) && !OFFICE_WORDS.test(words) && !/\b(?:remote|hybrid|office|hq|headquarters|anywhere|worldwide|global|flexible|site|onsite|location|virtual|home|region\w*|multiple|various|per job|see (?:job|posting|description)|tbd|to be (?:determined|confirmed))\b/i.test(words) && !countriesIn(words).length && !regionsNamed(words).length;
 };
 
 /** True for an entry in a list of countries that means "every country" ("Worldwide", "Anywhere"). */
