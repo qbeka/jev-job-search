@@ -63,6 +63,8 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- A posting's place in the ranking follows the country it names. "Pune, IN" is no
+  longer a US role, nor "Los Angeles, CA (On-site)" a Canadian one.
 - Fewer forms are held over the right to work. "IN - Bangalore, India" is India
   and not Indiana, "PL-Warsaw-Lixa C" is Poland, a visa named as an example no
   longer moves a job to the United States, and four more wordings are read.
