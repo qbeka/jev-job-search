@@ -12,6 +12,8 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- 13 more company boards with early-career postings, found through the public
+  job lists of Landed (#59).
 - Workable's public job listing is searched for people who may work in India,
   one page at a time, and jobs on Workable are no
   longer skipped: their forms fill once the cookie banner over them is answered.
@@ -61,6 +63,9 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- Fewer forms are held over the right to work. "IN - Bangalore, India" is India
+  and not Indiana, "PL-Warsaw-Lixa C" is Poland, a visa named as an example no
+  longer moves a job to the United States, and four more wordings are read.
 - Right-to-work questions hold in more places where a yes or a no could be false:
   short headings other than the plain ones ("Sponsorship not required", "Sponsor
   name"), a "CA" that may be Canada, a city the posting puts in another country, a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countryCode, normalizeCountry, postingCountries, workRightsReason } from "../src/jobs/countries.js";
+import { countriesIn, countryCode, normalizeCountry, postingCountries, workRightsReason } from "../src/jobs/countries.js";
 import { inPlaces, placeMultiplier, type Wants } from "../src/jobs/wants.js";
 import { locationTier } from "../src/jobs/hardFilters.js";
 import { PLACE_MULTIPLIER as M } from "../src/config.js";
@@ -76,5 +76,18 @@ describe("places outside North America", () => {
     const pune = { locations: ["Pune, India"] }, london = { locations: ["London, UK"] };
     expect(placeMultiplier(pune, locationTier(pune.locations), w(["Bengaluru"]))).toBe(M.sameCountry);
     expect(placeMultiplier(london, locationTier(london.locations), w(["Bengaluru"]))).toBe(M.elsewhere);
+  });
+});
+
+describe("locations that lead with a country's code", () => {
+  it("reads the code as the country when the place after it is there", () => {
+    expect(countriesIn("IN - Bangalore, India")).toEqual(["India"]);
+    expect(countriesIn("DE - Berlin")).toEqual(["Germany"]);
+    expect(countriesIn("PL-Warsaw-Lixa C")).toEqual(["Poland"]);
+  });
+  it("leaves a state's code a state", () => {
+    expect(countriesIn("IN - Indianapolis")).toEqual(["United States"]);
+    expect(countriesIn("CA - San Francisco")).toEqual(["United States"]);
+    expect(countriesIn("US-CA-Menlo Park")).toEqual(["United States"]);
   });
 });

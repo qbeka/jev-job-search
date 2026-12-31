@@ -94,6 +94,19 @@ export const SEED_BOARDS: Board[] = [
   { ats: "ashby", slug: "neofinancial", company: "Neo Financial" },
   { ats: "ashby", slug: "jobber", company: "Jobber" },
   { ats: "ashby", slug: "lightspeedhq", company: "Lightspeed" },
+  { ats: "greenhouse", slug: "nuro", company: "Nuro" },
+  { ats: "greenhouse", slug: "vast", company: "Vast" },
+  { ats: "ashby", slug: "abridge", company: "Abridge" },
+  { ats: "ashby", slug: "angi", company: "Angi" },
+  { ats: "lever", slug: "humble-robotics", company: "Humble Robotics" },
+  { ats: "ashby", slug: "antares", company: "Antares" },
+  { ats: "ashby", slug: "sygaldry-technologies", company: "Sygaldry Technologies" },
+  { ats: "greenhouse", slug: "valaratomics", company: "Valar Atomics" },
+  { ats: "ashby", slug: "embedding-vc", company: "Embedding VC" },
+  { ats: "ashby", slug: "eliseai", company: "EliseAI" },
+  { ats: "lever", slug: "anavationllc", company: "AnaVation" },
+  { ats: "lever", slug: "totalsystech", company: "Total Systems Technologies" },
+  { ats: "ashby", slug: "kyra", company: "Kyra" },
 ];
 
 /** Every board the given jobs point at, merged with the seed list, deduped by ats+slug. */
