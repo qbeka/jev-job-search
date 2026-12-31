@@ -3,7 +3,7 @@
  * The United States and Canada are told apart by hardFilters (states, provinces, cities); everything else by the
  * names and cities below. A location this cannot place returns nothing, and nothing is decided from it.
  */
-import { CA_CITY, CA_PROVINCE_CODE, CA_PROVINCE_NAME, US_CITY, US_STATE_CODE, US_STATE_NAME } from "./hardFilters.js";
+import { CA_CITY, CA_PROVINCE_CODE, CA_PROVINCE_NAME, US_CITY, US_STATE_CODE, US_STATE_NAME } from "./places.js";
 
 type Country = { code: string; names: string[]; cities: string[] };
 

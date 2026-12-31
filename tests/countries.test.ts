@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countriesIn, countryCode, normalizeCountry, postingCountries, workRightsReason } from "../src/jobs/countries.js";
 import { inPlaces, placeMultiplier, type Wants } from "../src/jobs/wants.js";
-import { locationTier } from "../src/jobs/hardFilters.js";
+import { countryOfLocations, locationTier } from "../src/jobs/hardFilters.js";
 import { PLACE_MULTIPLIER as M } from "../src/config.js";
 
 const india = { authorizedCountries: ["India"] };
@@ -89,5 +89,18 @@ describe("locations that lead with a country's code", () => {
     expect(countriesIn("IN - Indianapolis")).toEqual(["United States"]);
     expect(countriesIn("CA - San Francisco")).toEqual(["United States"]);
     expect(countriesIn("US-CA-Menlo Park")).toEqual(["United States"]);
+  });
+});
+
+describe("the tier of a location", () => {
+  it("is the country it names, not a state's or a province's code inside it", () => {
+    expect(locationTier(["IN - Bangalore, India", "Bangalore"])).toBe("international");
+    expect(locationTier(["Berlin, DE", "Berlin, Berlin, Germany"])).toBe("international");
+    expect(locationTier(["Los Angeles, CA (On-site)", "El Segundo, California, United States"])).toBe("us");
+    expect(locationTier(["Melbourne, Victoria, Australia"])).toBe("international");
+    expect(countryOfLocations(["Gda\u0144sk, Poland"])).toBeNull();
+    expect(locationTier(["Vancouver, BC"])).toBe("vancouver");
+    expect(locationTier(["Toronto, ON"])).toBe("canada");
+    expect(locationTier(["Austin, TX"])).toBe("us");
   });
 });
