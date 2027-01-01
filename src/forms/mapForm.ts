@@ -651,8 +651,9 @@ export function planField(f: DumpedField, answer: Answer | undefined, profile: P
   }
   if (f.kind === "email") return { ...base, action: "fill", key: "email", value: profile.email, confidence: 1, note: null };
   if (f.kind === "tel") {
-    // National digits unless the placeholder or hint shows an international format.
-    const intl = /\+\d|country code|international/i.test(`${f.placeholder} ${f.hint}`);
+    // National digits unless the placeholder or hint shows an international format, or the box already holds just a dial
+    // code ("+1"): such a box drops anything typed without one and keeps its "+1".
+    const intl = /\+\d|country code|international/i.test(`${f.placeholder} ${f.hint}`) || /^\+\d{1,3}$/.test(f.value.trim());
     return { ...base, action: "fill", key: intl ? "phone_with_country_code" : "phone", value: intl ? `${profile.phone.countryCode}${profile.phone.national}` : profile.phone.national, confidence: 1, note: null };
   }
   const signature = signatureFor(f, profile);

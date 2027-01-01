@@ -70,6 +70,9 @@ describe("questionsFor", () => {
     const j = job(["Toronto, ON"]);
     expect(planField(field({ kind: "tel", label: "Phone Number" }), undefined, profile, j)).toMatchObject({ action: "fill", value: "5555550123" });
     expect(planField(field({ kind: "tel", label: "Phone", placeholder: "+1 555 555 5555" }), undefined, profile, j)).toMatchObject({ action: "fill", value: "+15555550123" });
+    // A box that already holds a bare dial code keeps it and drops a number typed without one.
+    expect(planField(field({ kind: "tel", label: "Mobile Number: Phone Number", value: "+1" }), undefined, profile, j)).toMatchObject({ action: "fill", value: "+15555550123" });
+    expect(planField(field({ kind: "tel", label: "Phone Number", value: "+1 555 555 0123" }), undefined, profile, j)).toMatchObject({ action: "fill", value: "5555550123" });
     expect(planField(field({ kind: "email", label: "Personal Email" }), undefined, profile, j)).toMatchObject({ action: "fill", value: "ada@example.com" });
   });
   it("never puts the applicant's details in a box that asks for another person's", () => {
