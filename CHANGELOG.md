@@ -64,6 +64,8 @@ changed for a person using the tool and what changed for a contributor.
   sent. If it needs you again, the form stays open.
 
 ### Fixed
+- A phone box that already holds a dial code ("+1", as on ADP forms) gets the full
+  international number. It dropped the local one and the form was refused.
 - A posting's place in the ranking follows the country it names. "Pune, IN" is no
   longer a US role, nor "Los Angeles, CA (On-site)" a Canadian one.
 - Fewer forms are held over the right to work. "IN - Bangalore, India" is India
