@@ -12,6 +12,7 @@ changed for a person using the tool and what changed for a contributor.
 ## [Unreleased]
 
 ### Added
+- `JEV_NEW_PER_SEARCH` sets how many new matches one search adds (25 unless set).
 - 13 more company boards with early-career postings, found through the public
   job lists of Landed (#59).
 - Workable's public job listing is searched for people who may work in India,

@@ -168,8 +168,8 @@ export const DISCOVER = {
    * `maxRated` new postings for them, so reading more does not cost more; the rest wait for the next search.
    */
   home: { textMaxYears: 2, maxAgeDays: 90, maxRated: 200, jobsWithPayPages: 3, maxCountries: 3 },
-  /** The most new matches one search adds, best first, and the most from one employer. Of matches ranked 40th or lower in a day, almost none were ever sent. */
-  newPerSearch: 25,
+  /** The most new matches one search adds (JEV_NEW_PER_SEARCH), best first, and the most from one employer. Of matches ranked 40th or lower in a day, almost none were ever sent. */
+  newPerSearch: envCount("JEV_NEW_PER_SEARCH", 25, 1, 200),
   newPerCompany: 3,
   /** What a posting left for a later search says, so it is never mistaken for a reason it was turned down. */
   laterReason: "left for a later search",
