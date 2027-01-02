@@ -74,6 +74,12 @@ describe("shapedForBox", () => {
 });
 
 describe("showsValue", () => {
+  it("checks the whole date even when the month name matches", () => {
+    expect(showsValue("May 2027", "May 2026")).toBe(false);
+    expect(showsValue("May 14, 2027", "May 15, 2027")).toBe(false);
+    expect(showsValue("May 14, 2027", "14 May 2027")).toBe(true);
+  });
+
   it("accepts the site's own shape of the same value", () => {
     expect(showsValue("7806958600", "(780) 695-8600")).toBe(true);
     expect(showsValue("780-695-8600", "+1 780 695 8600")).toBe(true);
