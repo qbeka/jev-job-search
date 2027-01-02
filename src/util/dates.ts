@@ -118,6 +118,8 @@ export function showsValue(want: string, shown: string): boolean {
   const s = norm(shown);
   if (!s) return false;
   if (w === s) return true;
+  const d = toYmd(want);
+  if (d) return showsDate(shown, d);
   // A day or a month is the same number with or without its leading zero.
   if (/^\d{1,2}$/.test(w) && /^\d{1,2}$/.test(s)) return Number(w) === Number(s);
   // A short answer, or a plain yes or no, is the whole of what the box shows, or its first word before a comma or a dash.
@@ -134,8 +136,6 @@ export function showsValue(want: string, shown: string): boolean {
   const letters = (x: string) => x.replace(/[^a-z]/g, "");
   const sameWords = !letters(w) || !letters(s) || letters(w) === letters(s);
   if (sameWords && dw && ds && (dw === ds || (Math.min(dw.length, ds.length) >= 7 && (dw.endsWith(ds) || ds.endsWith(dw))))) return true;
-  const d = toYmd(want);
-  if (d && showsDate(shown, d)) return true;
   // A place picked from a list comes back in the list's own spelling: "Edmonton, Alberta, Canada" shows as "Edmonton, AB, CAN".
   const place = (x: string) => x.split(",")[0]?.trim() ?? "";
   if (w.includes(",") && s.includes(",") && place(w).length >= 3 && place(w) === place(s)) return true;
